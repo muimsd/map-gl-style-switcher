@@ -70,9 +70,9 @@ jobs:
         registry-url: 'https://registry.npmjs.org'
 
     # Trusted Publishing requires npm >= 11.5.1; the npm bundled with Node 20.x
-    # is older than that.
-    - name: Upgrade npm to latest
-      run: npm install -g npm@latest
+    # is older than that. Pinned to 11: npm 12 dropped Node 20.
+    - name: Upgrade npm to 11
+      run: npm install -g npm@^11.5.1
 
     - name: Install dependencies
       run: npm ci

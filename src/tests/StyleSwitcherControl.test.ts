@@ -669,6 +669,40 @@ describe('rendering', () => {
     control.updateOptions({ design: 'default' });
     expect(container.classList.contains('style-switcher-outlined')).toBe(false);
   });
+
+  it('applies one design class at a time when switching designs', () => {
+    const { control, container } = setup({ design: 'circle' });
+    const designClasses = () =>
+      [...container.classList].filter(c =>
+        /^style-switcher-(outlined|circle|tiles)$/.test(c)
+      );
+    expect(designClasses()).toEqual(['style-switcher-circle']);
+    control.updateOptions({ design: 'tiles' });
+    expect(designClasses()).toEqual(['style-switcher-tiles']);
+    control.updateOptions({ design: undefined });
+    expect(designClasses()).toEqual([]);
+  });
+
+  it('uses custom class names for the circle and tiles designs', () => {
+    const { control, container } = setup({
+      design: 'tiles',
+      classNames: { tiles: 'my-tiles', circle: 'my-circle' },
+    });
+    expect(container.classList.contains('my-tiles')).toBe(true);
+    control.updateOptions({ design: 'circle' });
+    expect(container.classList.contains('my-circle')).toBe(true);
+    expect(container.classList.contains('my-tiles')).toBe(false);
+  });
+
+  it('keeps the same DOM and selection when only the design changes', () => {
+    const { control, container, items } = setup({ activeStyleId: 'dark' });
+    const before = items();
+    control.updateOptions({ design: 'tiles' });
+    expect(items()).toEqual(before);
+    expect(container.querySelector('[role="combobox"]')?.textContent).toBe(
+      'Dark'
+    );
+  });
 });
 
 describe('theme', () => {

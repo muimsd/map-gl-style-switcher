@@ -4,6 +4,7 @@ import { StyleSwitcherControl } from './StyleSwitcherControl';
 import type {
   StyleItem,
   StyleSwitcherClassNames,
+  StyleSwitcherDesign,
 } from './StyleSwitcherControl';
 
 export interface MapGLStyleSwitcherProps {
@@ -14,7 +15,7 @@ export interface MapGLStyleSwitcherProps {
   /** Theme of the control */
   theme?: 'light' | 'dark' | 'auto';
   /** Design variant of the control */
-  design?: 'default' | 'outlined';
+  design?: StyleSwitcherDesign;
   /** Whether to show style labels */
   showLabels?: boolean;
   /** Whether to show style images */

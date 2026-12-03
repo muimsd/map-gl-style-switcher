@@ -1,9 +1,15 @@
 import type { StyleItem } from './components/StyleSwitcherControl.js';
 
-// Thumbnails are served from this repository's public/ folder through the
-// jsDelivr CDN, so presets work without copying any image into your app.
-const THUMBNAIL_BASE =
-  'https://cdn.jsdelivr.net/gh/muimsd/map-gl-style-switcher@main/public/';
+// The build replaces this token with the package version (rollup.config.js).
+// Typed as string so the unbuilt check below is not narrowed away.
+const VERSION: string = '__PACKAGE_VERSION__';
+
+// Thumbnails and vendored styles ship in the npm package and are served by
+// jsDelivr pinned to this version, so a released preset never changes under
+// you. Unbuilt source (tests, the demo) falls back to the latest release.
+const ASSET_BASE = `https://cdn.jsdelivr.net/npm/map-gl-style-switcher@${
+  VERSION.startsWith('__') ? 'latest' : VERSION
+}/dist/`;
 
 const preset = (
   id: string,
@@ -11,19 +17,23 @@ const preset = (
   thumbnail: string,
   styleUrl: string,
   description: string
-): StyleItem => ({
-  id,
-  name,
-  image: THUMBNAIL_BASE + thumbnail,
-  styleUrl,
-  description,
-});
+): StyleItem =>
+  Object.freeze({
+    id,
+    name,
+    image: `${ASSET_BASE}thumbnails/${thumbnail}`,
+    // Bare names are styles vendored into this package.
+    styleUrl: styleUrl.startsWith('https://')
+      ? styleUrl
+      : `${ASSET_BASE}styles/${styleUrl}`,
+    description,
+  });
 
 /**
  * Ready-made basemap styles that need no API key, keyed by style id. Each
  * provider sets its own usage terms; the attribution comes with the style.
  */
-export const stylePresets = {
+export const stylePresets = Object.freeze({
   voyager: preset(
     'voyager',
     'Voyager',
@@ -91,17 +101,17 @@ export const stylePresets = {
     'arcgis-hybrid',
     'ArcGIS Hybrid',
     'arcgis-hybrid.png',
-    'https://raw.githubusercontent.com/go2garret/maps/main/src/assets/json/arcgis_hybrid.json',
+    'arcgis-hybrid.json',
     'Hybrid satellite style from Esri'
   ),
   osm: preset(
     'osm',
     'OSM',
     'osm.png',
-    'https://raw.githubusercontent.com/go2garret/maps/main/src/assets/json/openStreetMap.json',
+    'osm.json',
     'OpenStreetMap standard raster tiles'
   ),
-} as const satisfies Record<string, StyleItem>;
+} as const satisfies Record<string, StyleItem>);
 
 export type StylePresetId = keyof typeof stylePresets;
 
@@ -118,12 +128,12 @@ export type StylePresetId = keyof typeof stylePresets;
 export function getStylePresets(ids?: readonly StylePresetId[]): StyleItem[] {
   const keys = ids ?? (Object.keys(stylePresets) as StylePresetId[]);
   return keys.map(id => {
-    const style: StyleItem | undefined = stylePresets[id];
-    if (!style) {
+    // hasOwn, so names like "constructor" do not match Object.prototype.
+    if (!Object.prototype.hasOwnProperty.call(stylePresets, id)) {
       throw new Error(
         `StyleSwitcher: unknown style preset "${String(id)}". Known presets: ${Object.keys(stylePresets).join(', ')}`
       );
     }
-    return { ...style };
+    return { ...stylePresets[id] };
   });
 }

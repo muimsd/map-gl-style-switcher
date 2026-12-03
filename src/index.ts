@@ -4,6 +4,7 @@ export type {
   StyleItem,
   StyleSwitcherControlOptions,
   StyleSwitcherClassNames,
+  StyleSwitcherDesign,
 } from './components/StyleSwitcherControl.js';
 export { stylePresets, getStylePresets } from './presets.js';
 export type { StylePresetId } from './presets.js';

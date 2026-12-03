@@ -2,7 +2,14 @@ import typescript from '@rollup/plugin-typescript';
 import resolve from '@rollup/plugin-node-resolve';
 import terser from '@rollup/plugin-terser';
 import { dts } from 'rollup-plugin-dts';
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'fs';
+import {
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  existsSync,
+  readdirSync,
+  copyFileSync,
+} from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
@@ -21,7 +28,31 @@ const copyCSS = () => ({
     const cssContent = readFileSync('src/styles/style-switcher.css', 'utf8');
     writeFileSync('dist/map-gl-style-switcher.css', cssContent);
     console.log('✓ CSS file copied to dist/map-gl-style-switcher.css');
-  }
+
+    // Preset assets ship in the package, so jsDelivr can serve them pinned to
+    // this exact version (see src/presets.ts).
+    for (const [from, to, ext] of [
+      ['public', 'dist/thumbnails', '.png'],
+      ['public/styles', 'dist/styles', '.json'],
+    ]) {
+      mkdirSync(to, { recursive: true });
+      for (const file of readdirSync(from).filter(f => f.endsWith(ext))) {
+        copyFileSync(join(from, file), join(to, file));
+      }
+    }
+    console.log('✓ Preset thumbnails and styles copied to dist/');
+  },
+});
+
+// Pins preset asset URLs to the version being built. Runs on the compiled
+// chunks, before terser.
+const injectVersion = () => ({
+  name: 'inject-version',
+  renderChunk(code) {
+    return code.includes('__PACKAGE_VERSION__')
+      ? { code: code.replaceAll('__PACKAGE_VERSION__', pkg.version), map: null }
+      : null;
+  },
 });
 
 // ES modules build configuration with multiple entry points
@@ -29,41 +60,56 @@ const esConfig = {
   input: {
     index: 'src/index.ts',
     react: 'src/react.ts',
-    'react-map-gl': 'src/react-map-gl.ts'
+    'react-map-gl': 'src/react-map-gl.ts',
   },
-  external: ['mapbox-gl', 'maplibre-gl', 'react', 'react-dom', 'react-map-gl', 'react-map-gl/maplibre'],
+  external: [
+    'mapbox-gl',
+    'maplibre-gl',
+    'react',
+    'react-dom',
+    'react-map-gl',
+    'react-map-gl/maplibre',
+  ],
   output: {
     dir: 'dist',
     format: 'es',
     sourcemap: true,
     exports: 'named',
-    entryFileNames: '[name].js'
+    entryFileNames: '[name].js',
   },
   plugins: [
     copyCSS(), // Copy CSS first
+    injectVersion(),
     resolve({
       browser: true,
-      preferBuiltins: false
+      preferBuiltins: false,
     }),
     typescript({
       tsconfig: './tsconfig.build.json',
       declaration: false, // We'll generate declarations separately
       outDir: 'dist',
-      rootDir: 'src'
-    })
+      rootDir: 'src',
+    }),
   ],
   onwarn(warning, warn) {
     // Suppress certain warnings
     if (warning.code === 'THIS_IS_UNDEFINED') return;
     if (warning.code === 'EMPTY_BUNDLE') return;
     warn(warning);
-  }
+  },
 };
 
 // UMD build for main entry only (for CDN usage)
 const umdConfig = {
   input: 'src/index.ts',
-  external: ['mapbox-gl', 'maplibre-gl', 'react', 'react-dom', 'react-map-gl', 'react-map-gl/maplibre'],
+  external: [
+    'mapbox-gl',
+    'maplibre-gl',
+    'react',
+    'react-dom',
+    'react-map-gl',
+    'react-map-gl/maplibre',
+  ],
   output: {
     file: 'dist/index.umd.js',
     format: 'umd',
@@ -73,30 +119,31 @@ const umdConfig = {
     globals: {
       'mapbox-gl': 'mapboxgl',
       'maplibre-gl': 'maplibregl',
-      'react': 'React',
+      react: 'React',
       'react-dom': 'ReactDOM',
       'react-map-gl': 'ReactMapGL',
-      'react-map-gl/maplibre': 'ReactMapGL'
-    }
+      'react-map-gl/maplibre': 'ReactMapGL',
+    },
   },
   plugins: [
     resolve({
       browser: true,
-      preferBuiltins: false
+      preferBuiltins: false,
     }),
     typescript({
       tsconfig: './tsconfig.build.json',
       declaration: false,
       outDir: 'dist',
-      rootDir: 'src'
+      rootDir: 'src',
     }),
-    terser()
+    injectVersion(),
+    terser(),
   ],
   onwarn(warning, warn) {
     if (warning.code === 'THIS_IS_UNDEFINED') return;
     if (warning.code === 'EMPTY_BUNDLE') return;
     warn(warning);
-  }
+  },
 };
 
 // Type definitions build
@@ -104,19 +151,26 @@ const dtsConfig = {
   input: {
     index: 'src/index.ts',
     react: 'src/react.ts',
-    'react-map-gl': 'src/react-map-gl.ts'
+    'react-map-gl': 'src/react-map-gl.ts',
   },
   output: {
     dir: 'dist',
     format: 'es',
-    entryFileNames: '[name].d.ts'
+    entryFileNames: '[name].d.ts',
   },
   plugins: [
     dts({
-      tsconfig: './tsconfig.build.json'
-    })
+      tsconfig: './tsconfig.build.json',
+    }),
   ],
-  external: ['mapbox-gl', 'maplibre-gl', 'react', 'react-dom', 'react-map-gl', 'react-map-gl/maplibre']
+  external: [
+    'mapbox-gl',
+    'maplibre-gl',
+    'react',
+    'react-dom',
+    'react-map-gl',
+    'react-map-gl/maplibre',
+  ],
 };
 
 export default [esConfig, umdConfig, dtsConfig];

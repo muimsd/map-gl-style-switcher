@@ -11,7 +11,7 @@ The control was rewritten. Exports, option names and default class names are unc
 
 ### Performance
 
-- Bundled thumbnails reduced from 12.49 MB to 31 KB in total: 3200×1780 screenshots became 96×96 PNGs (5–8 KB each) under the same URLs.
+- The five original thumbnails went from 12.49 MB to 31 KB in total: 3200×1780 screenshots became 96×96 PNGs (5–8 KB each) under the same URLs. The six new thumbnails are 4–6 KB each.
 - The DOM is built once instead of on every hover, so thumbnails are never re-created. List thumbnails load on first open, and re-renders with identical `styles` or `classNames` do nothing.
 
 ### Changed
@@ -25,8 +25,9 @@ The control was rewritten. Exports, option names and default class names are unc
 
 ### Added
 
-- Built-in style presets: `stylePresets` and `getStylePresets(ids?)` provide 11 keyless basemaps with thumbnails (CARTO Voyager, Positron and Dark Matter; OpenFreeMap Liberty, Bright and Fiord; VersaTiles Colorful, Eclipse and Graybeard; Esri hybrid; OSM). Exported from every entry point, along with the `StylePresetId` type.
-- Six new 96×96 thumbnails in `public/`: `liberty`, `bright`, `fiord`, `colorful`, `eclipse`, `graybeard`. The demo now lists every preset.
+- Two designs: `design: 'circle'` (round thumbnails without a box, names in pills) and `design: 'tiles'` (box cards with the name over the image and a check badge, opened as a wrapping row). In both, the list opens away from the map edge in every corner. New `circle` and `tiles` class names, a `StyleSwitcherDesign` type, and size variables `--style-switcher-circle-size`, `--style-switcher-tile-size`, `--style-switcher-tiles-columns`, `--style-switcher-check-bg` and `--style-switcher-check-fg`.
+- Optional built-in style presets: `stylePresets` (frozen) and `getStylePresets(ids?)` provide 11 keyless basemaps with thumbnails (CARTO Voyager, Positron and Dark Matter; OpenFreeMap Liberty, Bright and Fiord; VersaTiles Colorful, Eclipse and Graybeard; Esri hybrid; OSM). Exported from every entry point, along with the `StylePresetId` type. Thumbnails and the `arcgis-hybrid` and `osm` styles ship in the package under `dist/thumbnails` and `dist/styles`, and preset URLs point at jsDelivr pinned to the installed version.
+- Six new 96×96 thumbnails in `public/`: `liberty`, `bright`, `fiord`, `colorful`, `eclipse`, `graybeard`. The demo lists every preset and has design and position pickers (also settable with `?design=…&position=…`).
 - Touch support: tap the trigger to toggle, tap outside to close; the list closes after a selection.
 - `Home` and `End` keys, and a new `itemActive` class name (default `active`) for the keyboard-highlighted option.
 - `prefers-reduced-motion` support.

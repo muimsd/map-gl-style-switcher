@@ -23,11 +23,17 @@ export interface StyleSwitcherControlOptions {
   animationDuration?: number;
   maxHeight?: number;
   theme?: 'light' | 'dark' | 'auto';
-  design?: 'default' | 'outlined';
+  /**
+   * Visual design: `default` (solid list), `outlined` (translucent list),
+   * `circle` (round thumbnails) or `tiles` (square cards in a row).
+   */
+  design?: StyleSwitcherDesign;
   classNames?: Partial<StyleSwitcherClassNames>;
   /** Enable RTL (Right-to-Left) layout */
   rtl?: boolean;
 }
+
+export type StyleSwitcherDesign = 'default' | 'outlined' | 'circle' | 'tiles';
 
 export interface StyleSwitcherClassNames {
   container: string;
@@ -40,6 +46,10 @@ export interface StyleSwitcherClassNames {
   dark: string;
   light: string;
   outlined: string;
+  /** Applied to the container when design is 'circle' */
+  circle: string;
+  /** Applied to the container when design is 'tiles' */
+  tiles: string;
 }
 
 const DEFAULT_CLASS_NAMES: StyleSwitcherClassNames = {
@@ -53,6 +63,8 @@ const DEFAULT_CLASS_NAMES: StyleSwitcherClassNames = {
   dark: 'style-switcher-dark',
   light: 'style-switcher-light',
   outlined: 'style-switcher-outlined',
+  circle: 'style-switcher-circle',
+  tiles: 'style-switcher-tiles',
 };
 
 const ARIA_LABEL = 'Style switcher';
@@ -252,7 +264,7 @@ export class StyleSwitcherControl implements IControl {
     this._container.className = joinClasses(
       classNames.container,
       isDark ? classNames.dark : classNames.light,
-      design === 'outlined' && classNames.outlined
+      design !== 'default' && classNames[design]
     );
     if (rtl) {
       this._container.setAttribute('dir', 'rtl');

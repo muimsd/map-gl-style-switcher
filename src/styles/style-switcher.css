@@ -20,6 +20,11 @@
   --style-switcher-image-border: #ddd;
   --style-switcher-scrollbar-track: #f0f0f0;
   --style-switcher-scrollbar-thumb: #ccc;
+  --style-switcher-circle-size: 56px;
+  --style-switcher-tile-size: 80px;
+  --style-switcher-tiles-columns: 4;
+  --style-switcher-check-bg: #2e7d32;
+  --style-switcher-check-fg: #fff;
 }
 
 /* :where() has zero specificity, so a plain .style-switcher override always wins
@@ -175,4 +180,230 @@
   line-height: 1.2;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* ---------------------------------------------------------------------------
+   Circle and tiles designs. The container loses its box: each item carries its
+   own frame, so the control floats over the map. The list opens away from the
+   map edge: upwards in bottom corners, downwards in top corners, and for
+   tiles towards the map centre.
+   --------------------------------------------------------------------------- */
+
+.maplibregl-ctrl.style-switcher.style-switcher-circle,
+.mapboxgl-ctrl.style-switcher.style-switcher-circle,
+.maplibregl-ctrl.style-switcher.style-switcher-tiles,
+.mapboxgl-ctrl.style-switcher.style-switcher-tiles {
+  display: flex;
+  gap: 8px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.style-switcher-circle .style-switcher-list,
+.style-switcher-tiles .style-switcher-list {
+  /* Room for the item shadows and rings, which overflow would clip. */
+  padding: 4px;
+  margin: -4px;
+}
+
+/* Circle: round thumbnails in a column, labels in a pill beside them. */
+
+/* Single-class base, so the corner rules below override it. */
+.style-switcher-circle {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.maplibregl-ctrl-top-left .style-switcher-circle,
+.maplibregl-ctrl-top-right .style-switcher-circle,
+.mapboxgl-ctrl-top-left .style-switcher-circle,
+.mapboxgl-ctrl-top-right .style-switcher-circle {
+  flex-direction: column-reverse;
+}
+
+.maplibregl-ctrl-top-right .style-switcher-circle,
+.maplibregl-ctrl-bottom-right .style-switcher-circle,
+.mapboxgl-ctrl-top-right .style-switcher-circle,
+.mapboxgl-ctrl-bottom-right .style-switcher-circle {
+  align-items: flex-end;
+}
+
+.style-switcher-circle .style-switcher-list {
+  gap: 8px;
+}
+
+.style-switcher-circle .style-switcher-item {
+  gap: 8px;
+  padding: 0;
+  overflow: visible;
+  background: none;
+  border: 0;
+  border-radius: calc(var(--style-switcher-circle-size) / 2);
+}
+
+.maplibregl-ctrl-top-right .style-switcher-circle .style-switcher-item,
+.maplibregl-ctrl-bottom-right .style-switcher-circle .style-switcher-item,
+.mapboxgl-ctrl-top-right .style-switcher-circle .style-switcher-item,
+.mapboxgl-ctrl-bottom-right .style-switcher-circle .style-switcher-item {
+  flex-direction: row-reverse;
+}
+
+.style-switcher-circle .style-switcher-item img {
+  width: var(--style-switcher-circle-size);
+  height: var(--style-switcher-circle-size);
+  border: 3px solid var(--style-switcher-bg);
+  border-radius: 50%;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.4);
+  transition:
+    border-color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.style-switcher-circle .style-switcher-item:hover img {
+  transform: scale(1.06);
+}
+
+.style-switcher-circle .style-switcher-item.selected img {
+  border-color: var(--style-switcher-selected-border);
+}
+
+.style-switcher-circle .style-switcher-item span {
+  flex: none;
+  padding: 3px 8px;
+  font-size: 13px;
+  color: var(--style-switcher-fg);
+  background: var(--style-switcher-bg);
+  border-radius: 999px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.style-switcher-circle .style-switcher-item:hover span {
+  background: var(--style-switcher-hover-bg);
+}
+
+/* Collapsed: just the circle; the name stays in its tooltip. */
+.style-switcher-circle [role='combobox'] img + span {
+  display: none;
+}
+
+.style-switcher-circle .style-switcher-item:focus-visible,
+.style-switcher-circle [role='option'].active {
+  outline-offset: 2px;
+}
+
+/* Tiles: square cards with the label over the image, opened as a row. */
+
+.style-switcher-tiles {
+  flex-direction: row-reverse;
+  align-items: flex-end;
+}
+
+.maplibregl-ctrl-top-right .style-switcher-tiles,
+.maplibregl-ctrl-bottom-right .style-switcher-tiles,
+.mapboxgl-ctrl-top-right .style-switcher-tiles,
+.mapboxgl-ctrl-bottom-right .style-switcher-tiles {
+  flex-direction: row;
+}
+
+.maplibregl-ctrl-top-left .style-switcher-tiles,
+.maplibregl-ctrl-top-right .style-switcher-tiles,
+.mapboxgl-ctrl-top-left .style-switcher-tiles,
+.mapboxgl-ctrl-top-right .style-switcher-tiles {
+  align-items: flex-start;
+}
+
+.style-switcher-tiles .style-switcher-list {
+  flex-flow: row wrap;
+  gap: 8px;
+  /* Wraps into a grid after --style-switcher-tiles-columns tiles. */
+  max-width: calc(
+    var(--style-switcher-tiles-columns) *
+      (var(--style-switcher-tile-size) + 18px)
+  );
+}
+
+.style-switcher-tiles .style-switcher-item {
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  width: calc(var(--style-switcher-tile-size) + 10px);
+  min-height: calc(var(--style-switcher-tile-size) + 10px);
+  padding: 4px;
+  background: var(--style-switcher-bg);
+  border: 1px solid var(--style-switcher-border);
+  border-radius: 6px;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+}
+
+.style-switcher-tiles .style-switcher-item:hover {
+  background: var(--style-switcher-hover-bg);
+}
+
+.style-switcher-tiles .style-switcher-item.selected {
+  background: var(--style-switcher-bg);
+  border-color: var(--style-switcher-selected-border);
+}
+
+.style-switcher-tiles .style-switcher-item img {
+  width: var(--style-switcher-tile-size);
+  height: var(--style-switcher-tile-size);
+  border: 0;
+  border-radius: 3px;
+}
+
+.style-switcher-tiles .style-switcher-item span {
+  flex: none;
+  width: 100%;
+  font-size: 12px;
+  text-align: center;
+  white-space: normal;
+}
+
+/* With an image, the label sits over its bottom edge. */
+.style-switcher-tiles .style-switcher-item img + span {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: auto;
+  padding: 2px 3px;
+  font-weight: 500;
+  color: var(--style-switcher-fg);
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--style-switcher-bg) 75%, transparent);
+  border-radius: 0 0 3px 3px;
+}
+
+/* Check badge on the active style. */
+.style-switcher-tiles .style-switcher-item.selected::after {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--style-switcher-check-fg);
+  content: '\2713';
+  background: var(--style-switcher-check-bg);
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+[dir='rtl'].style-switcher-tiles .style-switcher-item.selected::after {
+  right: 7px;
+  left: auto;
+}
+
+.style-switcher-tiles .style-switcher-item.hide-label {
+  padding: 4px;
 }

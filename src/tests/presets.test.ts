@@ -1,9 +1,23 @@
 import { readFileSync, existsSync } from 'fs';
-import { join } from 'path';
+import { dirname, join } from 'path';
 import { getStylePresets, stylePresets } from '../presets';
 import type { StylePresetId } from '../presets';
 
-const publicDir = join(process.cwd(), 'public');
+// Walk up from the working directory, so the test also passes when Jest is
+// started from a subfolder.
+function findPublicDir(): string {
+  let dir = process.cwd();
+  while (!existsSync(join(dir, 'public', 'styles'))) {
+    const parent = dirname(dir);
+    if (parent === dir) throw new Error('public/ not found');
+    dir = parent;
+  }
+  return join(dir, 'public');
+}
+const publicDir = findPublicDir();
+const fileName = (url: string) => url.split('/').pop() as string;
+const ASSET_BASE =
+  /^https:\/\/cdn\.jsdelivr\.net\/npm\/map-gl-style-switcher@[^/]+\/dist\//;
 
 describe('stylePresets', () => {
   it('keys every preset by its own id', () => {
@@ -12,19 +26,33 @@ describe('stylePresets', () => {
     }
   });
 
-  it('points every thumbnail at a small file in public/', () => {
+  it('points every thumbnail at a small file shipped from public/', () => {
     for (const style of Object.values(stylePresets)) {
-      const file = style.image.split('/').pop() as string;
-      const path = join(publicDir, file);
+      expect(style.image).toMatch(ASSET_BASE);
+      const path = join(publicDir, fileName(style.image));
       expect(existsSync(path)).toBe(true);
       expect(readFileSync(path).length).toBeLessThan(10_000);
     }
   });
 
-  it('uses https style URLs', () => {
+  it('serves vendored styles from the package and the rest over https', () => {
     for (const style of Object.values(stylePresets)) {
       expect(style.styleUrl).toMatch(/^https:\/\//);
+      if (ASSET_BASE.test(style.styleUrl)) {
+        const path = join(publicDir, 'styles', fileName(style.styleUrl));
+        const json = JSON.parse(readFileSync(path, 'utf8'));
+        expect(json.version).toBe(8);
+      }
     }
+    expect(stylePresets.osm.styleUrl).toMatch(/\/dist\/styles\/osm\.json$/);
+  });
+
+  it('is frozen, so the shared presets cannot be changed', () => {
+    expect(Object.isFrozen(stylePresets)).toBe(true);
+    expect(Object.isFrozen(stylePresets.voyager)).toBe(true);
+    expect(() => {
+      (stylePresets.voyager as { name: string }).name = 'Changed';
+    }).toThrow(TypeError);
   });
 });
 
@@ -40,15 +68,19 @@ describe('getStylePresets', () => {
     ]);
   });
 
-  it('returns copies, so edits do not leak into the presets', () => {
+  it('returns editable copies', () => {
     const [voyager] = getStylePresets(['voyager']);
     voyager.name = 'Changed';
+    expect(voyager.name).toBe('Changed');
     expect(stylePresets.voyager.name).toBe('Voyager');
   });
 
-  it('throws on an unknown id', () => {
-    expect(() => getStylePresets(['nope' as StylePresetId])).toThrow(
-      /unknown style preset "nope"/
-    );
-  });
+  it.each(['nope', 'constructor', 'toString', '__proto__'])(
+    'throws on the unknown id %s',
+    id => {
+      expect(() => getStylePresets([id as StylePresetId])).toThrow(
+        /unknown style preset/
+      );
+    }
+  );
 });

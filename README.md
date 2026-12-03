@@ -21,27 +21,43 @@ A TypeScript control for switching Mapbox GL / MapLibre GL map styles. Easily ad
 
 ![Demo GIF](./images/demo.gif)
 
+## Designs
+
+Pick one with the `design` option. The list always opens away from the map edge, whichever corner the control sits in.
+
+| `default`                                      | `outlined`                                       | `circle`                                     |
+| ---------------------------------------------- | ------------------------------------------------ | -------------------------------------------- |
+| ![default design](./images/design-default.png) | ![outlined design](./images/design-outlined.png) | ![circle design](./images/design-circle.png) |
+
+**`tiles`**: square cards with the name over the image and a check on the active style. They open as a row that wraps into a grid:
+
+![tiles design](./images/design-tiles.png)
+
 ## Available Styles
 
-![Available Styles](./images/styles.png)
+The package ships 11 optional, ready-made basemaps that need no API key. Use the ones you want, or none at all and pass your own `styles`.
+
+<table>
+  <tr>
+    <td align="center"><img src="./public/voyager.png" width="96" height="96" alt="Voyager"><br><b>Voyager</b><br><code>voyager</code><br><sub>CARTO</sub></td>
+    <td align="center"><img src="./public/positron.png" width="96" height="96" alt="Positron"><br><b>Positron</b><br><code>positron</code><br><sub>CARTO</sub></td>
+    <td align="center"><img src="./public/dark.png" width="96" height="96" alt="Dark Matter"><br><b>Dark Matter</b><br><code>dark-matter</code><br><sub>CARTO</sub></td>
+    <td align="center"><img src="./public/liberty.png" width="96" height="96" alt="Liberty"><br><b>Liberty</b><br><code>liberty</code><br><sub>OpenFreeMap</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="./public/bright.png" width="96" height="96" alt="Bright"><br><b>Bright</b><br><code>bright</code><br><sub>OpenFreeMap</sub></td>
+    <td align="center"><img src="./public/fiord.png" width="96" height="96" alt="Fiord"><br><b>Fiord</b><br><code>fiord</code><br><sub>OpenFreeMap</sub></td>
+    <td align="center"><img src="./public/colorful.png" width="96" height="96" alt="Colorful"><br><b>Colorful</b><br><code>colorful</code><br><sub>VersaTiles</sub></td>
+    <td align="center"><img src="./public/eclipse.png" width="96" height="96" alt="Eclipse"><br><b>Eclipse</b><br><code>eclipse</code><br><sub>VersaTiles</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="./public/graybeard.png" width="96" height="96" alt="Graybeard"><br><b>Graybeard</b><br><code>graybeard</code><br><sub>VersaTiles</sub></td>
+    <td align="center"><img src="./public/arcgis-hybrid.png" width="96" height="96" alt="ArcGIS Hybrid"><br><b>ArcGIS Hybrid</b><br><code>arcgis-hybrid</code><br><sub>Esri imagery + ICGC labels</sub></td>
+    <td align="center"><img src="./public/osm.png" width="96" height="96" alt="OSM"><br><b>OSM</b><br><code>osm</code><br><sub>OpenStreetMap</sub></td>
+  </tr>
+</table>
 
 ### Built-in style presets
-
-The package ships 11 ready-made basemaps that need no API key, each with a 96×96 thumbnail served from jsDelivr:
-
-| Id              | Name          | Provider                  |
-| --------------- | ------------- | ------------------------- |
-| `voyager`       | Voyager       | CARTO                     |
-| `positron`      | Positron      | CARTO                     |
-| `dark-matter`   | Dark Matter   | CARTO                     |
-| `liberty`       | Liberty       | OpenFreeMap               |
-| `bright`        | Bright        | OpenFreeMap               |
-| `fiord`         | Fiord         | OpenFreeMap               |
-| `colorful`      | Colorful      | VersaTiles                |
-| `eclipse`       | Eclipse       | VersaTiles                |
-| `graybeard`     | Graybeard     | VersaTiles                |
-| `arcgis-hybrid` | ArcGIS Hybrid | Esri (satellite + labels) |
-| `osm`           | OSM           | OpenStreetMap             |
 
 ```ts
 import { StyleSwitcherControl, getStylePresets, stylePresets } from 'map-gl-style-switcher';
@@ -62,7 +78,7 @@ map.addControl(
 );
 ```
 
-`getStylePresets` returns copies, so you can rename a style or swap its thumbnail without affecting the shared presets. It throws on an unknown id. The presets are also exported from `map-gl-style-switcher/react` and `map-gl-style-switcher/react-map-gl`. Each provider sets its own usage terms (check them before heavy production use), and attribution comes with each style.
+`getStylePresets` returns copies, so you can rename a style or swap its thumbnail; the shared `stylePresets` object is frozen. It throws on an unknown id. Thumbnails, and the two styles hosted by this project (`arcgis-hybrid`, `osm`), ship in the npm package and load from jsDelivr pinned to your installed version, so a release never changes under you. The presets are also exported from `map-gl-style-switcher/react` and `map-gl-style-switcher/react-map-gl`. Each provider sets its own usage terms (check them before heavy production use), and attribution comes with each style.
 
 ## Features
 
@@ -71,7 +87,8 @@ map.addControl(
 - **React hook for custom map instances**
 - Floating style switcher in any corner (via map.addControl position)
 - Support for multiple map styles with thumbnails
-- 11 built-in, keyless style presets (`getStylePresets`)
+- 11 optional, built-in, keyless style presets (`getStylePresets`)
+- Four designs: `default`, `outlined`, `circle` (round thumbnails) and `tiles` (box cards)
 - Expand/collapse on hover or tap with smooth animations
 - Lightweight thumbnails: list images load on first open and are never re-created
 - Dark/light/auto theme support — `theme: 'auto'` reacts to OS preference changes in real time
@@ -249,7 +266,7 @@ interface StyleSwitcherControlOptions {
   animationDuration?: number; // Expand animation in ms (default: 200)
   maxHeight?: number; // Max list height in px (default: 300)
   theme?: 'light' | 'dark' | 'auto'; // UI theme (default: 'light')
-  design?: 'default' | 'outlined'; // Visual design variant (default: 'default')
+  design?: 'default' | 'outlined' | 'circle' | 'tiles'; // Visual design (default: 'default')
   classNames?: Partial<StyleSwitcherClassNames>; // Custom CSS class overrides
   rtl?: boolean; // RTL layout (default: false)
 }
@@ -271,7 +288,9 @@ interface StyleSwitcherClassNames {
   itemHideLabel: string; // No-label utility class
   dark: string; // Dark theme class
   light: string; // Light theme class
-  outlined: string; // Outlined design variant class (applied when design is 'outlined')
+  outlined: string; // Applied when design is 'outlined'
+  circle: string; // Applied when design is 'circle'
+  tiles: string; // Applied when design is 'tiles'
 }
 ```
 
@@ -286,6 +305,8 @@ interface StyleSwitcherClassNames {
 - **`design`**:
   - `'default'`: Solid container with shadow (default)
   - `'outlined'`: Translucent backdrop with a visible border on the container and on each item — ideal when you want a lighter chrome over a busy map. The class applied for this variant is configurable via `classNames.outlined`.
+  - `'circle'`: Round thumbnails with no box around them. Collapsed, only the active circle shows; open, every style appears as a circle with its name in a pill beside it.
+  - `'tiles'`: Box-shaped cards with the name over the bottom of the image and a check badge on the active style. Opens as a row of up to `--style-switcher-tiles-columns` (default 4) cards, then wraps.
 - **`rtl`**: Enables right-to-left layout for Arabic/Hebrew interfaces.
 - **`image`**: Thumbnails render at 32×32 CSS pixels, so a 96×96 image is sharp even on 3× screens. Keep them small: full-size screenshots waste megabytes on an icon. The bundled `public/*.png` thumbnails are 4–8 KB each.
 
@@ -333,6 +354,8 @@ const control = new StyleSwitcherControl({
     dark: 'my-style-dark',
     light: 'my-style-light',
     outlined: 'my-style-outlined',
+    circle: 'my-style-circle',
+    tiles: 'my-style-tiles',
   },
 });
 ```
@@ -348,7 +371,7 @@ Colours are CSS custom properties, so most restyling needs no class overrides:
 }
 ```
 
-See the top of `map-gl-style-switcher.css` for the full list.
+Sizes for the newer designs are variables too: `--style-switcher-circle-size` (56px), `--style-switcher-tile-size` (80px), `--style-switcher-tiles-columns` (4), and the check badge colours `--style-switcher-check-bg` and `--style-switcher-check-fg`. See the top of `map-gl-style-switcher.css` for the full list.
 
 ## Contributing
 

@@ -85,6 +85,9 @@ const FIT_MARGIN = 10;
 /** Smallest fitted list height, about one circle or tile, in px. */
 const FIT_MIN = 60;
 const MAP_SELECTOR = '.maplibregl-map, .mapboxgl-map';
+const CORNER_SELECTOR = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
+  .flatMap(c => [`.maplibregl-ctrl-${c}`, `.mapboxgl-ctrl-${c}`])
+  .join(', ');
 const CORNER_PATTERN =
   /\b(maplibregl|mapboxgl)-ctrl-(top|bottom)-(left|right)\b/;
 
@@ -265,6 +268,8 @@ export class StyleSwitcherControl implements IControl {
 
     this._syncTriggerRole();
     this._applyMaxHeight();
+    // design or maxHeight may have changed whether an open list fits.
+    if (this._expanded) this._observeMapResize(true);
     this._list.style.animationDuration = `${this._options.animationDuration}ms`;
     this._syncSelection();
   }
@@ -473,14 +478,42 @@ export class StyleSwitcherControl implements IControl {
     if (visible) this._applyMaxHeight();
   }
 
-  // An open touch list can outlive a phone rotation, so it re-fits.
+  // An open touch list can outlive a phone rotation, and the opposite
+  // corner can grow (e.g. expanding a compact attribution), so it re-fits.
   private _observeMapResize(observe: boolean): void {
     this._resizeObserver?.disconnect();
     this._resizeObserver = null;
-    const map = observe && this._container?.closest(MAP_SELECTOR);
-    if (!map || typeof ResizeObserver === 'undefined') return;
+    const layout = observe && this._fitsMap && this._cornerLayout();
+    if (!layout || typeof ResizeObserver === 'undefined') return;
     this._resizeObserver = new ResizeObserver(() => this._applyMaxHeight());
-    this._resizeObserver.observe(map);
+    this._resizeObserver.observe(layout.map);
+    if (layout.opposite) this._resizeObserver.observe(layout.opposite);
+  }
+
+  /**
+   * The map, the control's corner and the corner the list grows towards.
+   * Corners are matched by ancestry and the opposite one among the corner's
+   * siblings, so wrappers and nested maps (e.g. a minimap) do not confuse it.
+   */
+  private _cornerLayout(): {
+    map: Element;
+    fromTop: boolean;
+    opposite: Element | null;
+  } | null {
+    const map = this._container?.closest(MAP_SELECTOR);
+    if (!map) return null;
+    const corner = this._container?.closest(CORNER_SELECTOR);
+    const match = corner?.className.match(CORNER_PATTERN);
+    if (!corner || !match || !map.contains(corner)) {
+      return { map, fromTop: false, opposite: null };
+    }
+    const fromTop = match[2] === 'top';
+    const oppositeClass = `${match[1]}-ctrl-${fromTop ? 'bottom' : 'top'}-${match[3]}`;
+    const opposite =
+      Array.from(corner.parentElement?.children ?? []).find(el =>
+        el.classList.contains(oppositeClass)
+      ) ?? null;
+    return { map, fromTop, opposite };
   }
 
   private get _fitsMap(): boolean {
@@ -498,47 +531,42 @@ export class StyleSwitcherControl implements IControl {
     const list = this._list;
     if (!list) return;
     const { maxHeight } = this._options;
-    const map = this._fitsMap && this._container?.closest(MAP_SELECTOR);
-    if (!map || list.hidden) {
+    const layout = this._fitsMap ? this._cornerLayout() : null;
+    if (!layout || list.hidden) {
       list.style.maxHeight = `${maxHeight ?? DEFAULT_MAX_HEIGHT}px`;
       return;
     }
+    const { map, fromTop, opposite } = layout;
     const mapRect = map.getBoundingClientRect();
-    // Nothing to measure (e.g. a hidden map): keep the usual cap.
-    if (!mapRect.height) {
-      list.style.maxHeight = `${DEFAULT_MAX_HEIGHT}px`;
-      return;
-    }
     // Layout offsets ignore the fade-in transform, which shifts the list's
     // bounding box while it animates. Without layout (tests), use the box.
     const parent = list.offsetParent;
+    const box = list.getBoundingClientRect();
+    // Nothing to measure (a hidden map or control): keep the usual cap.
+    if (!mapRect.height || (!parent && !box.width && !box.height)) {
+      list.style.maxHeight = `${DEFAULT_MAX_HEIGHT}px`;
+      return;
+    }
     const top = parent
       ? parent.getBoundingClientRect().top + list.offsetTop
-      : list.getBoundingClientRect().top;
-    const bottom = parent
-      ? top + list.offsetHeight
-      : list.getBoundingClientRect().bottom;
-    // The list grows towards the opposite corner on the same side, and
-    // stops short of the controls there (attribution, scale, logo).
-    const corner = this._container?.parentElement;
-    const match = corner?.className.match(CORNER_PATTERN);
-    const fromTop = match?.[2] === 'top';
-    const opposite =
-      match &&
-      map.querySelector(
-        `.${match[1]}-ctrl-${fromTop ? 'bottom' : 'top'}-${match[3]}`
-      );
-    const oppositeRect = opposite?.childElementCount
-      ? opposite.getBoundingClientRect()
-      : null;
-    const room = fromTop
-      ? (oppositeRect?.top ?? mapRect.bottom) - top
-      : bottom - (oppositeRect?.bottom ?? mapRect.top);
+      : box.top;
+    const bottom = parent ? top + list.offsetHeight : box.bottom;
     // max-height sizes the content box, so the padding comes off too.
     const { paddingTop, paddingBottom } = getComputedStyle(list);
     const padding =
       (parseFloat(paddingTop) || 0) + (parseFloat(paddingBottom) || 0);
-    const fitted = Math.floor(room - FIT_MARGIN - padding);
+    const fit = (edge: number) =>
+      Math.floor((fromTop ? edge - top : bottom - edge) - FIT_MARGIN - padding);
+    const toMapEdge = fit(fromTop ? mapRect.bottom : mapRect.top);
+    // The list stops short of the controls in the opposite corner
+    // (attribution, scale, logo), unless that leaves almost no room.
+    const oppositeRect = opposite?.childElementCount
+      ? opposite.getBoundingClientRect()
+      : null;
+    const toControls = oppositeRect
+      ? fit(fromTop ? oppositeRect.top : oppositeRect.bottom)
+      : toMapEdge;
+    const fitted = toControls >= FIT_MIN ? toControls : toMapEdge;
     list.style.maxHeight = `${Math.max(fitted, FIT_MIN)}px`;
   }
 

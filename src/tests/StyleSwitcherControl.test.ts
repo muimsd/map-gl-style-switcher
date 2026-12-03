@@ -1023,6 +1023,67 @@ describe('list height', () => {
     expect(list().style.maxHeight).toBe('440px');
   });
 
+  it('finds its corner through a wrapper element', () => {
+    const { container, list } = inCorner(
+      'top-right',
+      { design: 'circle' },
+      rect(200, 400)
+    );
+    const corner = container.parentElement as HTMLElement;
+    const wrapper = document.createElement('div');
+    corner.appendChild(wrapper);
+    wrapper.appendChild(container);
+    hover(container);
+    expect(list().style.maxHeight).toBe('490px');
+  });
+
+  it("ignores a nested map's corners", () => {
+    const { container, list } = inCorner(
+      'top-left',
+      { design: 'circle' },
+      rect(200, 400)
+    );
+    const map = container.closest('.maplibregl-map') as HTMLElement;
+    // A minimap, earlier in the DOM, with a tall bottom-left stack.
+    const mini = document.createElement('div');
+    mini.className = 'maplibregl-map';
+    const miniCorner = document.createElement('div');
+    miniCorner.className = 'maplibregl-ctrl-bottom-left';
+    miniCorner.appendChild(document.createElement('div'));
+    miniCorner.getBoundingClientRect = () => rect(250, 300);
+    mini.appendChild(miniCorner);
+    map.prepend(mini);
+    hover(container);
+    expect(list().style.maxHeight).toBe('490px');
+  });
+
+  it('reaches past opposite controls that leave too little room', () => {
+    const { container, list } = inCorner(
+      'top-left',
+      { design: 'circle' },
+      rect(200, 400)
+    );
+    const map = container.closest('.maplibregl-map') as HTMLElement;
+    const opposite = document.createElement('div');
+    opposite.className = 'maplibregl-ctrl-bottom-left';
+    opposite.appendChild(document.createElement('div'));
+    opposite.getBoundingClientRect = () => rect(240, 700);
+    map.appendChild(opposite);
+    hover(container);
+    // 240 - 200 - 10 = 30 is under the minimum, so it uses the map edge.
+    expect(list().style.maxHeight).toBe('490px');
+  });
+
+  it('falls back to 300px when the control has no layout', () => {
+    const { container, list } = inCorner(
+      'bottom-left',
+      { design: 'circle' },
+      rect(0, 0)
+    );
+    hover(container);
+    expect(list().style.maxHeight).toBe('300px');
+  });
+
   it('re-fits an open list when the map is resized', () => {
     const callbacks: ResizeObserverCallback[] = [];
     const disconnect = jest.fn();

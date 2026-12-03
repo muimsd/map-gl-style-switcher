@@ -298,7 +298,9 @@
   background: var(--style-switcher-hover-bg);
 }
 
-/* Collapsed: just the circle; the name stays in its tooltip. */
+/* Collapsed: just the circle; the name stays in its tooltip. A toggle
+   (role="button") keeps its pill on purpose: it names the style a click
+   switches to. showLabels: false hides it. */
 .style-switcher-circle [role='combobox'] img + span {
   display: none;
 }

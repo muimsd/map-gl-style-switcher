@@ -972,10 +972,86 @@ describe('list height', () => {
     expect(list().style.maxHeight).toBe('200px');
   });
 
-  it('falls back to 300px outside a map or with no room', () => {
+  it('falls back to 300px outside a map', () => {
     const { trigger, list } = setup({ design: 'circle' });
     hover(trigger().parentElement as HTMLElement);
     expect(list().style.maxHeight).toBe('300px');
+  });
+
+  it('falls back to 300px when the map has no size', () => {
+    const { container, list } = inCorner(
+      'bottom-left',
+      { design: 'circle' },
+      rect(400, 600)
+    );
+    (
+      container.closest('.maplibregl-map') as HTMLElement
+    ).getBoundingClientRect = () => rect(0, 0);
+    hover(container);
+    expect(list().style.maxHeight).toBe('300px');
+  });
+
+  it('keeps a small minimum instead of the 300px cap when room is short', () => {
+    const { container, list } = inCorner(
+      'bottom-left',
+      { design: 'tiles' },
+      rect(100, 120)
+    );
+    hover(container);
+    expect(list().style.maxHeight).toBe('60px');
+  });
+
+  it('stops short of the controls in the opposite corner', () => {
+    const { container, list } = inCorner(
+      'top-left',
+      { design: 'circle' },
+      rect(200, 400)
+    );
+    const map = container.closest('.maplibregl-map') as HTMLElement;
+    const opposite = document.createElement('div');
+    opposite.className = 'maplibregl-ctrl-bottom-left';
+    opposite.appendChild(document.createElement('div'));
+    opposite.getBoundingClientRect = () => rect(650, 700);
+    map.appendChild(opposite);
+    // An empty corner on the other side is ignored.
+    const other = document.createElement('div');
+    other.className = 'maplibregl-ctrl-bottom-right';
+    other.getBoundingClientRect = () => rect(300, 700);
+    map.appendChild(other);
+    hover(container);
+    // 650 (opposite stack top) - 200 (list top) - 10 margin
+    expect(list().style.maxHeight).toBe('440px');
+  });
+
+  it('re-fits an open list when the map is resized', () => {
+    const callbacks: ResizeObserverCallback[] = [];
+    const disconnect = jest.fn();
+    const original = window.ResizeObserver;
+    window.ResizeObserver = class {
+      constructor(cb: ResizeObserverCallback) {
+        callbacks.push(cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect = disconnect;
+    } as unknown as typeof ResizeObserver;
+    try {
+      const { container, list } = inCorner(
+        'bottom-left',
+        { design: 'circle' },
+        rect(400, 600)
+      );
+      hover(container);
+      expect(list().style.maxHeight).toBe('490px');
+      const map = container.closest('.maplibregl-map') as HTMLElement;
+      map.getBoundingClientRect = () => rect(300, 700);
+      callbacks[0]([], {} as ResizeObserver);
+      expect(list().style.maxHeight).toBe('290px');
+      unhover(container);
+      expect(disconnect).toHaveBeenCalled();
+    } finally {
+      window.ResizeObserver = original;
+    }
   });
 });
 
@@ -1035,14 +1111,31 @@ describe('toggle', () => {
     expect(trigger().classList.contains('selected')).toBe(true);
   });
 
-  it('does nothing with a single style', () => {
+  it('is disabled with a single style', () => {
     const onAfterStyleChange = jest.fn();
     const { trigger } = setup({
       toggle: true,
       styles: [styles[0]],
       onAfterStyleChange,
     });
+    expect(trigger().getAttribute('aria-disabled')).toBe('true');
+    expect(trigger().getAttribute('aria-label')).toBe('Style switcher');
+    expect(trigger().textContent).toBe('Streets');
     press(trigger(), 'mouse');
+    expect(onAfterStyleChange).not.toHaveBeenCalled();
+  });
+
+  it('ignores a held key', () => {
+    const onAfterStyleChange = jest.fn();
+    const { trigger } = setup({ toggle: true, onAfterStyleChange });
+    const held = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    trigger().dispatchEvent(held);
+    expect(held.defaultPrevented).toBe(true);
     expect(onAfterStyleChange).not.toHaveBeenCalled();
   });
 });

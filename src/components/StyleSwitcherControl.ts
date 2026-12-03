@@ -82,9 +82,11 @@ const ARIA_LABEL = 'Style switcher';
 const DEFAULT_MAX_HEIGHT = 300;
 /** Space kept between a fitted list and the map edge, in px. */
 const FIT_MARGIN = 10;
+/** Smallest fitted list height, about one circle or tile, in px. */
+const FIT_MIN = 60;
 const MAP_SELECTOR = '.maplibregl-map, .mapboxgl-map';
-const TOP_CORNER_SELECTOR =
-  '.maplibregl-ctrl-top-left, .maplibregl-ctrl-top-right, .mapboxgl-ctrl-top-left, .mapboxgl-ctrl-top-right';
+const CORNER_PATTERN =
+  /\b(maplibregl|mapboxgl)-ctrl-(top|bottom)-(left|right)\b/;
 
 // Only these designs add a class; any other value (e.g. from plain JS) must
 // not index unrelated class names such as 'list'.
@@ -142,6 +144,8 @@ export class StyleSwitcherControl implements IControl {
   private _trigger: HTMLElement | null = null;
   private _items: HTMLElement[] = [];
   private _darkModeQuery: MediaQueryList | null = null;
+  /** Re-fits an open circle or tiles list when the map is resized. */
+  private _resizeObserver: ResizeObserver | null = null;
 
   constructor(options: StyleSwitcherControlOptions) {
     this._options = resolveOptions(options);
@@ -183,6 +187,7 @@ export class StyleSwitcherControl implements IControl {
       true
     );
     this._subscribeToDarkMode(false);
+    this._observeMapResize(false);
     this._container?.remove();
     this._container = this._list = this._trigger = null;
     this._items = [];
@@ -306,6 +311,7 @@ export class StyleSwitcherControl implements IControl {
       }
     } else {
       trigger.setAttribute('role', 'combobox');
+      trigger.removeAttribute('aria-disabled');
       trigger.setAttribute('aria-label', ARIA_LABEL);
       trigger.setAttribute('aria-haspopup', 'listbox');
       trigger.setAttribute('aria-controls', this._list.id);
@@ -397,8 +403,9 @@ export class StyleSwitcherControl implements IControl {
     const trigger = this._trigger;
     const { toggle } = this._options;
     // Toggle mode previews the style a click switches to, so it is not
-    // marked selected.
-    const shown = toggle ? this._nextStyle : styles[selectedIndex];
+    // marked selected. With one style there is nothing to switch to.
+    const canSwitch = toggle && styles.length > 1;
+    const shown = canSwitch ? this._nextStyle : styles[selectedIndex];
     if (!trigger || !shown) return;
 
     trigger.className = joinClasses(
@@ -406,10 +413,17 @@ export class StyleSwitcherControl implements IControl {
       !toggle && classNames.itemSelected,
       hideLabel
     );
-    trigger.title = toggle
+    trigger.title = canSwitch
       ? `Switch to ${shown.name}`
       : shown.description || shown.name;
-    if (toggle) trigger.setAttribute('aria-label', `Switch to ${shown.name}`);
+    if (toggle) {
+      trigger.setAttribute(
+        'aria-label',
+        canSwitch ? `Switch to ${shown.name}` : ARIA_LABEL
+      );
+      if (canSwitch) trigger.removeAttribute('aria-disabled');
+      else trigger.setAttribute('aria-disabled', 'true');
+    }
     if (trigger.dataset.styleId !== shown.id) {
       trigger.dataset.styleId = shown.id;
       trigger.replaceChildren();
@@ -447,6 +461,7 @@ export class StyleSwitcherControl implements IControl {
         true
       );
     }
+    this._observeMapResize(expanded);
     this._syncSelection();
   }
 
@@ -456,6 +471,16 @@ export class StyleSwitcherControl implements IControl {
     list.hidden = !visible;
     list.style.display = visible ? '' : 'none';
     if (visible) this._applyMaxHeight();
+  }
+
+  // An open touch list can outlive a phone rotation, so it re-fits.
+  private _observeMapResize(observe: boolean): void {
+    this._resizeObserver?.disconnect();
+    this._resizeObserver = null;
+    const map = observe && this._container?.closest(MAP_SELECTOR);
+    if (!map || typeof ResizeObserver === 'undefined') return;
+    this._resizeObserver = new ResizeObserver(() => this._applyMaxHeight());
+    this._resizeObserver.observe(map);
   }
 
   private get _fitsMap(): boolean {
@@ -479,6 +504,11 @@ export class StyleSwitcherControl implements IControl {
       return;
     }
     const mapRect = map.getBoundingClientRect();
+    // Nothing to measure (e.g. a hidden map): keep the usual cap.
+    if (!mapRect.height) {
+      list.style.maxHeight = `${DEFAULT_MAX_HEIGHT}px`;
+      return;
+    }
     // Layout offsets ignore the fade-in transform, which shifts the list's
     // bounding box while it animates. Without layout (tests), use the box.
     const parent = list.offsetParent;
@@ -488,16 +518,28 @@ export class StyleSwitcherControl implements IControl {
     const bottom = parent
       ? top + list.offsetHeight
       : list.getBoundingClientRect().bottom;
-    const room = this._container?.closest(TOP_CORNER_SELECTOR)
-      ? mapRect.bottom - top
-      : bottom - mapRect.top;
+    // The list grows towards the opposite corner on the same side, and
+    // stops short of the controls there (attribution, scale, logo).
+    const corner = this._container?.parentElement;
+    const match = corner?.className.match(CORNER_PATTERN);
+    const fromTop = match?.[2] === 'top';
+    const opposite =
+      match &&
+      map.querySelector(
+        `.${match[1]}-ctrl-${fromTop ? 'bottom' : 'top'}-${match[3]}`
+      );
+    const oppositeRect = opposite?.childElementCount
+      ? opposite.getBoundingClientRect()
+      : null;
+    const room = fromTop
+      ? (oppositeRect?.top ?? mapRect.bottom) - top
+      : bottom - (oppositeRect?.bottom ?? mapRect.top);
     // max-height sizes the content box, so the padding comes off too.
     const { paddingTop, paddingBottom } = getComputedStyle(list);
     const padding =
       (parseFloat(paddingTop) || 0) + (parseFloat(paddingBottom) || 0);
     const fitted = Math.floor(room - FIT_MARGIN - padding);
-    // Too little room to measure (e.g. a hidden map) keeps the usual cap.
-    list.style.maxHeight = `${fitted > FIT_MARGIN ? fitted : DEFAULT_MAX_HEIGHT}px`;
+    list.style.maxHeight = `${Math.max(fitted, FIT_MIN)}px`;
   }
 
   private _highlight(index: number): void {
@@ -587,7 +629,8 @@ export class StyleSwitcherControl implements IControl {
     if (this._options.toggle) {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       e.preventDefault();
-      this._selectNext();
+      // A held key would reload the map style at the key-repeat rate.
+      if (!e.repeat) this._selectNext();
       return;
     }
     const handled = this._expanded

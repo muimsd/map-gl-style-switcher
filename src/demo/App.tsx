@@ -53,6 +53,7 @@ export const App = () => {
   const [position, setPosition] = useState<Position>(initialPosition);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const switcherRef = useRef<StyleSwitcherControl | null>(null);
+  const appliedPosition = useRef<Position>(initialPosition);
   // Theme detection hook
   const [isDarkMode, setIsDarkMode] = useState(() => {
     return !!window.matchMedia?.('(prefers-color-scheme: dark)').matches;
@@ -108,7 +109,7 @@ export const App = () => {
         console.log('Style changed to', to.name);
       },
     });
-    map.addControl(styleSwitcher, initialPosition);
+    map.addControl(styleSwitcher, appliedPosition.current);
     mapRef.current = map;
     switcherRef.current = styleSwitcher;
 
@@ -123,10 +124,12 @@ export const App = () => {
   }, [design]);
 
   // A control's corner is fixed when it is added, so moving it re-adds it.
+  // appliedPosition skips the first run, where the control is already there.
   useEffect(() => {
     const map = mapRef.current;
     const switcher = switcherRef.current;
-    if (!map || !switcher || !map.hasControl(switcher)) return;
+    if (!map || !switcher || appliedPosition.current === position) return;
+    appliedPosition.current = position;
     map.removeControl(switcher);
     map.addControl(switcher, position);
   }, [position]);

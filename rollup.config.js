@@ -2,12 +2,12 @@ import typescript from '@rollup/plugin-typescript';
 import resolve from '@rollup/plugin-node-resolve';
 import terser from '@rollup/plugin-terser';
 import { dts } from 'rollup-plugin-dts';
+import MagicString from 'magic-string';
 import {
   readFileSync,
   writeFileSync,
   mkdirSync,
   existsSync,
-  readdirSync,
   copyFileSync,
 } from 'fs';
 import { fileURLToPath } from 'url';
@@ -30,13 +30,19 @@ const copyCSS = () => ({
     console.log('✓ CSS file copied to dist/map-gl-style-switcher.css');
 
     // Preset assets ship in the package, so jsDelivr can serve them pinned to
-    // this exact version (see src/presets.ts).
+    // this exact version (see src/presets.ts). Only files the presets name
+    // are copied, so demo-only files in public/ never ship.
+    const presets = readFileSync('src/presets.ts', 'utf8');
+    const named = ext =>
+      [...presets.matchAll(/'([\w-]+\.(?:png|json))'/g)]
+        .map(m => m[1])
+        .filter(file => file.endsWith(ext));
     for (const [from, to, ext] of [
       ['public', 'dist/thumbnails', '.png'],
       ['public/styles', 'dist/styles', '.json'],
     ]) {
       mkdirSync(to, { recursive: true });
-      for (const file of readdirSync(from).filter(f => f.endsWith(ext))) {
+      for (const file of named(ext)) {
         copyFileSync(join(from, file), join(to, file));
       }
     }
@@ -45,13 +51,14 @@ const copyCSS = () => ({
 });
 
 // Pins preset asset URLs to the version being built. Runs on the compiled
-// chunks, before terser.
+// chunks, before terser, and keeps the sourcemap in step.
 const injectVersion = () => ({
   name: 'inject-version',
   renderChunk(code) {
-    return code.includes('__PACKAGE_VERSION__')
-      ? { code: code.replaceAll('__PACKAGE_VERSION__', pkg.version), map: null }
-      : null;
+    if (!code.includes('__PACKAGE_VERSION__')) return null;
+    const s = new MagicString(code);
+    s.replaceAll('__PACKAGE_VERSION__', pkg.version);
+    return { code: s.toString(), map: s.generateMap({ hires: true }) };
   },
 });
 

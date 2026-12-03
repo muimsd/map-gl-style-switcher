@@ -69,6 +69,14 @@ const DEFAULT_CLASS_NAMES: StyleSwitcherClassNames = {
 
 const ARIA_LABEL = 'Style switcher';
 
+// Only these designs add a class; any other value (e.g. from plain JS) must
+// not index unrelated class names such as 'list'.
+const DESIGN_CLASS_KEYS = ['outlined', 'circle', 'tiles'] as const;
+const isDesignClassKey = (
+  design: string
+): design is (typeof DESIGN_CLASS_KEYS)[number] =>
+  (DESIGN_CLASS_KEYS as readonly string[]).includes(design);
+
 /** Passing `undefined` for an option restores its default. */
 function resolveOptions(options: StyleSwitcherControlOptions) {
   const resolved = {
@@ -264,7 +272,7 @@ export class StyleSwitcherControl implements IControl {
     this._container.className = joinClasses(
       classNames.container,
       isDark ? classNames.dark : classNames.light,
-      design !== 'default' && classNames[design]
+      isDesignClassKey(design) && classNames[design]
     );
     if (rtl) {
       this._container.setAttribute('dir', 'rtl');
@@ -500,6 +508,13 @@ export class StyleSwitcherControl implements IControl {
         return true;
       case 'ArrowUp':
         this._highlight(this._keyboardIndex - 1);
+        return true;
+      // Tiles are laid out as a row, so left and right move too. The row
+      // is never mirrored for rtl (see the CSS), so neither are the keys.
+      case 'ArrowRight':
+      case 'ArrowLeft':
+        if (this._options.design !== 'tiles') return false;
+        this._highlight(this._keyboardIndex + (key === 'ArrowRight' ? 1 : -1));
         return true;
       case 'Home':
         this._highlight(0);

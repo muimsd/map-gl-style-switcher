@@ -694,6 +694,33 @@ describe('rendering', () => {
     expect(container.classList.contains('my-tiles')).toBe(false);
   });
 
+  it('ignores unknown design values from plain JS', () => {
+    const { container } = setup({
+      design: 'list' as StyleSwitcherControlOptions['design'],
+    });
+    expect(container.classList.contains('style-switcher-list')).toBe(false);
+    expect(container.classList.contains('undefined')).toBe(false);
+  });
+
+  it('moves with ArrowLeft and ArrowRight only in the tiles design', () => {
+    const highlighted = (c: HTMLElement, t: HTMLElement) =>
+      c.querySelector(`#${t.getAttribute('aria-activedescendant')}`)
+        ?.textContent;
+
+    const tiles = setup({ design: 'tiles' });
+    tiles.key('Enter');
+    expect(highlighted(tiles.container, tiles.trigger())).toBe('Streets');
+    tiles.key('ArrowRight');
+    expect(highlighted(tiles.container, tiles.trigger())).toBe('Satellite');
+    tiles.key('ArrowLeft');
+    expect(highlighted(tiles.container, tiles.trigger())).toBe('Streets');
+
+    const list = setup();
+    list.key('Enter');
+    list.key('ArrowRight');
+    expect(highlighted(list.container, list.trigger())).toBe('Streets');
+  });
+
   it('keeps the same DOM and selection when only the design changes', () => {
     const { control, container, items } = setup({ activeStyleId: 'dark' });
     const before = items();

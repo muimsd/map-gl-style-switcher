@@ -312,13 +312,14 @@ interface StyleSwitcherClassNames {
 
 ### Keyboard support
 
-| Key                     | Collapsed     | Expanded                               |
-| ----------------------- | ------------- | -------------------------------------- |
-| `Enter` / `Space`       | Open the list | Select the highlighted style and close |
-| `ArrowDown` / `ArrowUp` | Open the list | Move the highlight                     |
-| `Home` / `End`          | -             | Highlight the first / last style       |
-| `Escape`                | -             | Close without selecting                |
-| `Tab`                   | Leave         | Close and leave                        |
+| Key                        | Collapsed     | Expanded                               |
+| -------------------------- | ------------- | -------------------------------------- |
+| `Enter` / `Space`          | Open the list | Select the highlighted style and close |
+| `ArrowDown` / `ArrowUp`    | Open the list | Move the highlight                     |
+| `ArrowRight` / `ArrowLeft` | -             | Move the highlight (`tiles` design)    |
+| `Home` / `End`             | -             | Highlight the first / last style       |
+| `Escape`                   | -             | Close without selecting                |
+| `Tab`                      | Leave         | Close and leave                        |
 
 ### Imperative updates — `updateOptions()`
 

@@ -204,6 +204,18 @@
   backdrop-filter: none;
 }
 
+/* These layouts follow the map corner, not the text direction: rtl would
+   mirror the rows and open the list past the map edge. Labels keep rtl. */
+.style-switcher-circle,
+.style-switcher-tiles {
+  direction: ltr;
+}
+
+[dir='rtl'].style-switcher-circle span,
+[dir='rtl'].style-switcher-tiles span {
+  direction: rtl;
+}
+
 .style-switcher-circle .style-switcher-list,
 .style-switcher-tiles .style-switcher-list {
   /* Room for the item shadows and rings, which overflow would clip. */
@@ -342,6 +354,8 @@
 
 .style-switcher-tiles .style-switcher-item:hover {
   background: var(--style-switcher-hover-bg);
+  /* The tile keeps its own border; the shadow lifts it instead. */
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
 }
 
 .style-switcher-tiles .style-switcher-item.selected {
@@ -397,11 +411,6 @@
   background: var(--style-switcher-check-bg);
   border-radius: 50%;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-}
-
-[dir='rtl'].style-switcher-tiles .style-switcher-item.selected::after {
-  right: 7px;
-  left: auto;
 }
 
 .style-switcher-tiles .style-switcher-item.hide-label {

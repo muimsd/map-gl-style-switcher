@@ -25,6 +25,8 @@ The control was rewritten. Exports, option names and default class names are unc
 
 ### Added
 
+- Built-in style presets: `stylePresets` and `getStylePresets(ids?)` provide 11 keyless basemaps with thumbnails (CARTO Voyager, Positron and Dark Matter; OpenFreeMap Liberty, Bright and Fiord; VersaTiles Colorful, Eclipse and Graybeard; Esri hybrid; OSM). Exported from every entry point, along with the `StylePresetId` type.
+- Six new 96×96 thumbnails in `public/`: `liberty`, `bright`, `fiord`, `colorful`, `eclipse`, `graybeard`. The demo now lists every preset.
 - Touch support: tap the trigger to toggle, tap outside to close; the list closes after a selection.
 - `Home` and `End` keys, and a new `itemActive` class name (default `active`) for the keyboard-highlighted option.
 - `prefers-reduced-motion` support.

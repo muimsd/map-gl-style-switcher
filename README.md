@@ -25,6 +25,45 @@ A TypeScript control for switching Mapbox GL / MapLibre GL map styles. Easily ad
 
 ![Available Styles](./images/styles.png)
 
+### Built-in style presets
+
+The package ships 11 ready-made basemaps that need no API key, each with a 96×96 thumbnail served from jsDelivr:
+
+| Id              | Name          | Provider                  |
+| --------------- | ------------- | ------------------------- |
+| `voyager`       | Voyager       | CARTO                     |
+| `positron`      | Positron      | CARTO                     |
+| `dark-matter`   | Dark Matter   | CARTO                     |
+| `liberty`       | Liberty       | OpenFreeMap               |
+| `bright`        | Bright        | OpenFreeMap               |
+| `fiord`         | Fiord         | OpenFreeMap               |
+| `colorful`      | Colorful      | VersaTiles                |
+| `eclipse`       | Eclipse       | VersaTiles                |
+| `graybeard`     | Graybeard     | VersaTiles                |
+| `arcgis-hybrid` | ArcGIS Hybrid | Esri (satellite + labels) |
+| `osm`           | OSM           | OpenStreetMap             |
+
+```ts
+import { StyleSwitcherControl, getStylePresets, stylePresets } from 'map-gl-style-switcher';
+
+// Pick presets by id, in the order you want them listed
+const styles = getStylePresets(['voyager', 'liberty', 'dark-matter', 'arcgis-hybrid']);
+
+// Or use all of them, or mix presets with your own styles
+const all = getStylePresets();
+const mixed = [stylePresets.positron, { id: 'mine', name: 'Mine', image: '…', styleUrl: '…' }];
+
+map.addControl(
+  new StyleSwitcherControl({
+    styles,
+    onAfterStyleChange: (_from, to) => map.setStyle(to.styleUrl),
+  }),
+  'bottom-left'
+);
+```
+
+`getStylePresets` returns copies, so you can rename a style or swap its thumbnail without affecting the shared presets. It throws on an unknown id. The presets are also exported from `map-gl-style-switcher/react` and `map-gl-style-switcher/react-map-gl`. Each provider sets its own usage terms (check them before heavy production use), and attribution comes with each style.
+
 ## Features
 
 - IControl implementation for Mapbox GL / MapLibre GL
@@ -32,6 +71,7 @@ A TypeScript control for switching Mapbox GL / MapLibre GL map styles. Easily ad
 - **React hook for custom map instances**
 - Floating style switcher in any corner (via map.addControl position)
 - Support for multiple map styles with thumbnails
+- 11 built-in, keyless style presets (`getStylePresets`)
 - Expand/collapse on hover or tap with smooth animations
 - Lightweight thumbnails: list images load on first open and are never re-created
 - Dark/light/auto theme support — `theme: 'auto'` reacts to OS preference changes in real time
@@ -247,7 +287,7 @@ interface StyleSwitcherClassNames {
   - `'default'`: Solid container with shadow (default)
   - `'outlined'`: Translucent backdrop with a visible border on the container and on each item — ideal when you want a lighter chrome over a busy map. The class applied for this variant is configurable via `classNames.outlined`.
 - **`rtl`**: Enables right-to-left layout for Arabic/Hebrew interfaces.
-- **`image`**: Thumbnails render at 32×32 CSS pixels, so a 96×96 image is sharp even on 3× screens. Keep them small: full-size screenshots waste megabytes on an icon. The bundled `public/*.png` thumbnails are 5–8 KB each.
+- **`image`**: Thumbnails render at 32×32 CSS pixels, so a 96×96 image is sharp even on 3× screens. Keep them small: full-size screenshots waste megabytes on an icon. The bundled `public/*.png` thumbnails are 4–8 KB each.
 
 ### Keyboard support
 

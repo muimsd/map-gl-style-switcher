@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
-import { StyleSwitcherControl, type StyleItem } from '../index.ts';
+import {
+  StyleSwitcherControl,
+  getStylePresets,
+  type StyleItem,
+} from '../index.ts';
 import maplibregl from 'maplibre-gl';
 
 // Register RTL text plugin for proper Arabic script rendering
@@ -8,46 +12,12 @@ maplibregl.setRTLTextPlugin(
   false
 );
 
-const styles: StyleItem[] = [
-  {
-    id: 'voyager',
-    name: 'Voyager',
-    image: './voyager.png',
-    styleUrl: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
-    description: 'Voyager style from Carto',
-  },
-  {
-    id: 'positron',
-    name: 'Positron',
-    image: './positron.png',
-    styleUrl: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
-    description: 'Positron style from Carto',
-  },
-  {
-    id: 'dark-matter',
-    name: 'Dark Matter',
-    image: './dark.png',
-    styleUrl:
-      'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
-    description: 'Dark style from Carto',
-  },
-  {
-    id: 'arcgis-hybrid',
-    name: 'ArcGIS Hybrid',
-    image: './arcgis-hybrid.png',
-    styleUrl:
-      'https://raw.githubusercontent.com/go2garret/maps/main/src/assets/json/arcgis_hybrid.json',
-    description: 'Hybrid Satellite style from ESRI',
-  },
-  {
-    id: 'osm',
-    name: 'OSM',
-    image: './osm.png',
-    styleUrl:
-      'https://raw.githubusercontent.com/go2garret/maps/main/src/assets/json/openStreetMap.json',
-    description: 'OSM style',
-  },
-];
+// Every bundled preset, with thumbnails served from this demo's public/ folder
+// so the demo shows them before they reach the CDN.
+const styles: StyleItem[] = getStylePresets().map(style => ({
+  ...style,
+  image: './' + style.image.split('/').pop(),
+}));
 
 export const App = () => {
   // Theme detection hook

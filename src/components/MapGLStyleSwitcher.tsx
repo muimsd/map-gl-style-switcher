@@ -24,10 +24,12 @@ export interface MapGLStyleSwitcherProps {
   position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
   /** Animation duration in milliseconds */
   animationDuration?: number;
-  /** Maximum height of the control */
+  /** Height cap for the open list (circle and tiles fit the map by default) */
   maxHeight?: number;
   /** Right-to-left layout */
   rtl?: boolean;
+  /** One button that cycles to the next style on click; no list */
+  toggle?: boolean;
   /** Custom CSS class names */
   classNames?: Partial<StyleSwitcherClassNames>;
   /** Callback when style is about to change */
@@ -74,6 +76,7 @@ export const MapGLStyleSwitcher: React.FC<MapGLStyleSwitcherProps> = ({
   animationDuration,
   maxHeight,
   rtl,
+  toggle,
   classNames,
   onBeforeStyleChange,
   onAfterStyleChange,
@@ -105,6 +108,7 @@ export const MapGLStyleSwitcher: React.FC<MapGLStyleSwitcherProps> = ({
         animationDuration,
         maxHeight,
         rtl,
+        toggle,
         classNames,
         onBeforeStyleChange: (from, to) =>
           onBeforeStyleChangeRef.current?.(from, to),
@@ -142,6 +146,7 @@ export const MapGLStyleSwitcher: React.FC<MapGLStyleSwitcherProps> = ({
       animationDuration,
       maxHeight,
       rtl,
+      toggle,
       classNames,
     });
   }, [
@@ -154,6 +159,7 @@ export const MapGLStyleSwitcher: React.FC<MapGLStyleSwitcherProps> = ({
     animationDuration,
     maxHeight,
     rtl,
+    toggle,
     classNames,
     control,
   ]);

@@ -34,8 +34,11 @@ function setup(options: Partial<StyleSwitcherControlOptions> = {}) {
   document.body.appendChild(container);
   added.push(control);
 
+  // A combobox, or a button in toggle mode.
   const trigger = () =>
-    container.querySelector('[role="combobox"]') as HTMLElement;
+    container.querySelector(
+      '[role="combobox"], [role="button"]'
+    ) as HTMLElement;
   const list = () => container.querySelector('[role="listbox"]') as HTMLElement;
   const items = () =>
     Array.from(container.querySelectorAll<HTMLElement>('[role="option"]'));
@@ -889,5 +892,168 @@ describe('lifecycle', () => {
     expect(next.querySelectorAll('[role="option"]')).toHaveLength(
       styles.length
     );
+  });
+});
+
+describe('list height', () => {
+  const rect = (top: number, bottom: number) =>
+    ({
+      top,
+      bottom,
+      left: 0,
+      right: 0,
+      width: 0,
+      height: bottom - top,
+    }) as DOMRect;
+
+  // Places the control in a map corner and fakes the layout jsdom lacks.
+  function inCorner(
+    corner: string,
+    options: Partial<StyleSwitcherControlOptions>,
+    listRect: DOMRect
+  ) {
+    const map = document.createElement('div');
+    map.className = 'maplibregl-map';
+    const cornerEl = document.createElement('div');
+    cornerEl.className = `maplibregl-ctrl-${corner}`;
+    map.appendChild(cornerEl);
+    document.body.appendChild(map);
+    const ctx = setup(options);
+    cornerEl.appendChild(ctx.container);
+    map.getBoundingClientRect = () => rect(100, 700);
+    ctx.list().getBoundingClientRect = () => listRect;
+    return ctx;
+  }
+
+  afterEach(() => {
+    document.querySelectorAll('.maplibregl-map').forEach(m => m.remove());
+  });
+
+  it('fits circle and tiles to the room above a bottom corner', () => {
+    for (const design of ['circle', 'tiles'] as const) {
+      const { trigger, list } = inCorner(
+        'bottom-left',
+        { design },
+        rect(400, 600)
+      );
+      hover(trigger().parentElement as HTMLElement);
+      // 600 (list bottom) - 100 (map top) - 10 margin
+      expect(list().style.maxHeight).toBe('490px');
+    }
+  });
+
+  it('fits the room below a top corner', () => {
+    const { trigger, list } = inCorner(
+      'top-right',
+      { design: 'circle' },
+      rect(200, 400)
+    );
+    hover(trigger().parentElement as HTMLElement);
+    expect(list().style.maxHeight).toBe('490px');
+  });
+
+  it('keeps the 300px cap for the list designs', () => {
+    const { trigger, list } = inCorner(
+      'bottom-left',
+      { design: 'outlined' },
+      rect(400, 600)
+    );
+    hover(trigger().parentElement as HTMLElement);
+    expect(list().style.maxHeight).toBe('300px');
+  });
+
+  it('uses an explicit maxHeight in every design', () => {
+    const { trigger, list } = inCorner(
+      'bottom-left',
+      { design: 'circle', maxHeight: 200 },
+      rect(400, 600)
+    );
+    hover(trigger().parentElement as HTMLElement);
+    expect(list().style.maxHeight).toBe('200px');
+  });
+
+  it('falls back to 300px outside a map or with no room', () => {
+    const { trigger, list } = setup({ design: 'circle' });
+    hover(trigger().parentElement as HTMLElement);
+    expect(list().style.maxHeight).toBe('300px');
+  });
+});
+
+describe('toggle', () => {
+  it('shows the next style as a button and never opens the list', () => {
+    const { container, trigger, isOpen, list } = setup({ toggle: true });
+    expect(trigger().getAttribute('role')).toBe('button');
+    expect(trigger().hasAttribute('aria-expanded')).toBe(false);
+    expect(trigger().hasAttribute('aria-haspopup')).toBe(false);
+    expect(trigger().getAttribute('aria-label')).toBe('Switch to Satellite');
+    expect(trigger().textContent).toBe('Satellite');
+    expect(trigger().classList.contains('selected')).toBe(false);
+
+    hover(container);
+    expect(isOpen()).toBe(false);
+    expect(list().hidden).toBe(true);
+  });
+
+  it('cycles through the styles on click and wraps around', () => {
+    const onAfterStyleChange = jest.fn();
+    const { trigger } = setup({ toggle: true, onAfterStyleChange });
+    press(trigger(), 'mouse');
+    expect(onAfterStyleChange).toHaveBeenLastCalledWith(styles[0], styles[1]);
+    expect(trigger().textContent).toBe('Dark');
+    press(trigger(), 'touch');
+    press(trigger(), 'mouse');
+    expect(onAfterStyleChange).toHaveBeenLastCalledWith(styles[2], styles[0]);
+    expect(onAfterStyleChange).toHaveBeenCalledTimes(3);
+  });
+
+  it('switches with Enter and Space, and ignores arrow keys', () => {
+    const onAfterStyleChange = jest.fn();
+    const { key, isOpen } = setup({ toggle: true, onAfterStyleChange });
+    key('ArrowDown');
+    expect(isOpen()).toBe(false);
+    expect(onAfterStyleChange).not.toHaveBeenCalled();
+    key('Enter');
+    key(' ');
+    expect(onAfterStyleChange).toHaveBeenCalledTimes(2);
+    expect(onAfterStyleChange).toHaveBeenLastCalledWith(styles[1], styles[2]);
+  });
+
+  it('can be turned on and off with updateOptions', () => {
+    const { control, container, trigger, isOpen } = setup();
+    hover(container);
+    expect(isOpen()).toBe(true);
+
+    control.updateOptions({ toggle: true });
+    expect(isOpen()).toBe(false);
+    expect(trigger().getAttribute('role')).toBe('button');
+
+    control.updateOptions({ toggle: false });
+    expect(trigger().getAttribute('role')).toBe('combobox');
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    expect(trigger().getAttribute('aria-label')).toBe('Style switcher');
+    expect(trigger().textContent).toBe('Streets');
+    expect(trigger().classList.contains('selected')).toBe(true);
+  });
+
+  it('does nothing with a single style', () => {
+    const onAfterStyleChange = jest.fn();
+    const { trigger } = setup({
+      toggle: true,
+      styles: [styles[0]],
+      onAfterStyleChange,
+    });
+    press(trigger(), 'mouse');
+    expect(onAfterStyleChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('circle without labels', () => {
+  it('renders image-only options', () => {
+    const { items } = setup({ design: 'circle', showLabels: false });
+    for (const item of items()) {
+      expect(item.querySelector('span')).toBeNull();
+      expect(item.querySelector('img')?.alt).toBeTruthy();
+      expect(item.classList.contains('hide-label')).toBe(true);
+    }
   });
 });

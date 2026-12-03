@@ -26,8 +26,10 @@ The control was rewritten. Exports, option names and default class names are unc
 ### Added
 
 - Two designs: `design: 'circle'` (round thumbnails without a box, names in pills) and `design: 'tiles'` (box cards with the name over the image and a check badge, opened as a wrapping row). In both, the list opens away from the map edge in every corner, also with `rtl`. `ArrowLeft` and `ArrowRight` move through tiles. New `circle` and `tiles` class names, a `StyleSwitcherDesign` type, and size variables `--style-switcher-circle-size`, `--style-switcher-tile-size`, `--style-switcher-tiles-columns`, `--style-switcher-check-bg` and `--style-switcher-check-fg`.
+- `toggle` option: a single button that shows the next style and switches to it on click, `Enter` or `Space`, cycling through `styles` without opening a list. Works with every design, also on `MapGLStyleSwitcher` and `useStyleSwitcher`.
+- `circle` and `tiles` lists fit the room left in the map instead of stopping at 300px, unless `maxHeight` is set.
 - Optional built-in style presets: `stylePresets` (frozen) and `getStylePresets(ids?)` provide 11 keyless basemaps with thumbnails (CARTO Voyager, Positron and Dark Matter; OpenFreeMap Liberty, Bright and Fiord; VersaTiles Colorful, Eclipse and Graybeard; Esri hybrid; OSM). Exported from every entry point, along with the `StylePresetId` type. Thumbnails and the `arcgis-hybrid` and `osm` styles ship in the package (the hybrid now shows Esri imagery at every zoom worldwide, and OSM uses `tile.openstreetmap.org`) under `dist/thumbnails` and `dist/styles`, and preset URLs point at jsDelivr pinned to the installed version.
-- Six new 96×96 thumbnails in `public/`: `liberty`, `bright`, `fiord`, `colorful`, `eclipse`, `graybeard`. The demo lists every preset and has design and position pickers (also settable with `?design=…&position=…`).
+- Six new 96×96 thumbnails in `public/`: `liberty`, `bright`, `fiord`, `colorful`, `eclipse`, `graybeard`. The demo lists every preset and has design, labels, mode and position pickers (also settable with `?design=…&labels=off&mode=toggle&position=…`).
 - Touch support: tap the trigger to toggle, tap outside to close; the list closes after a selection.
 - `Home` and `End` keys, and a new `itemActive` class name (default `active`) for the keyboard-highlighted option.
 - `prefers-reduced-motion` support.

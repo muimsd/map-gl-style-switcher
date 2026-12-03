@@ -38,7 +38,11 @@ const POSITIONS = [
 ] as const;
 type Position = (typeof POSITIONS)[number];
 
-// ?design=tiles&position=top-right preselects the pickers.
+const LABELS = ['on', 'off'] as const;
+const MODES = ['list', 'toggle'] as const;
+
+// ?design=tiles&position=top-right&labels=off&mode=toggle preselects the
+// pickers.
 const params = new URLSearchParams(window.location.search);
 const pick = <T extends string>(
   value: string | null,
@@ -47,10 +51,14 @@ const pick = <T extends string>(
 ) => (allowed.includes(value as T) ? (value as T) : fallback);
 const initialDesign = pick(params.get('design'), DESIGNS, 'outlined');
 const initialPosition = pick(params.get('position'), POSITIONS, 'bottom-left');
+const initialLabels = pick(params.get('labels'), LABELS, 'on');
+const initialMode = pick(params.get('mode'), MODES, 'list');
 
 export const App = () => {
   const [design, setDesign] = useState<StyleSwitcherDesign>(initialDesign);
   const [position, setPosition] = useState<Position>(initialPosition);
+  const [labels, setLabels] = useState(initialLabels);
+  const [mode, setMode] = useState(initialMode);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const switcherRef = useRef<StyleSwitcherControl | null>(null);
   const appliedPosition = useRef<Position>(initialPosition);
@@ -98,8 +106,9 @@ export const App = () => {
       styles: styles,
       theme: 'auto',
       design: initialDesign,
-      showLabels: true,
+      showLabels: initialLabels === 'on',
       showImages: true,
+      toggle: initialMode === 'toggle',
       activeStyleId: defaultStyle.id,
       onBeforeStyleChange: (from, to) => {
         console.log('Changing style from', from.name, 'to', to.name);
@@ -120,8 +129,12 @@ export const App = () => {
   }, []); // Empty dependency array
 
   useEffect(() => {
-    switcherRef.current?.updateOptions({ design });
-  }, [design]);
+    switcherRef.current?.updateOptions({
+      design,
+      showLabels: labels === 'on',
+      toggle: mode === 'toggle',
+    });
+  }, [design, labels, mode]);
 
   // A control's corner is fixed when it is added, so moving it re-adds it.
   // appliedPosition skips the first run, where the control is already there.
@@ -199,6 +212,27 @@ export const App = () => {
             </button>
           ))}
         </div>
+        {(
+          [
+            ['Labels', LABELS, labels, setLabels],
+            ['Mode', MODES, mode, setMode],
+          ] as const
+        ).map(([label, values, value, set]) => (
+          <div key={label} style={pickerStyle} role="group" aria-label={label}>
+            {label}:
+            {values.map(v => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={value === v}
+                style={buttonStyle(value === v)}
+                onClick={() => (set as (v: string) => void)(v)}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+        ))}
         <div style={pickerStyle} role="group" aria-label="Position">
           Position:
           {POSITIONS.map(p => (

@@ -21,6 +21,11 @@ export interface StyleSwitcherControlOptions {
   showLabels?: boolean;
   showImages?: boolean;
   animationDuration?: number;
+  /**
+   * Height cap for the open list, in px. Defaults to 300 for the `default`
+   * and `outlined` designs. `circle` and `tiles` fit the space left in the
+   * map instead, unless this is set.
+   */
   maxHeight?: number;
   theme?: 'light' | 'dark' | 'auto';
   /**
@@ -29,6 +34,12 @@ export interface StyleSwitcherControlOptions {
    */
   design?: StyleSwitcherDesign;
   classNames?: Partial<StyleSwitcherClassNames>;
+  /**
+   * Switch styles with a single button instead of a list: it shows the next
+   * style, and a click or Enter/Space changes to it, cycling through
+   * `styles`. The list never opens. Works with every design.
+   */
+  toggle?: boolean;
   /** Enable RTL (Right-to-Left) layout */
   rtl?: boolean;
 }
@@ -68,6 +79,12 @@ const DEFAULT_CLASS_NAMES: StyleSwitcherClassNames = {
 };
 
 const ARIA_LABEL = 'Style switcher';
+const DEFAULT_MAX_HEIGHT = 300;
+/** Space kept between a fitted list and the map edge, in px. */
+const FIT_MARGIN = 10;
+const MAP_SELECTOR = '.maplibregl-map, .mapboxgl-map';
+const TOP_CORNER_SELECTOR =
+  '.maplibregl-ctrl-top-left, .maplibregl-ctrl-top-right, .mapboxgl-ctrl-top-left, .mapboxgl-ctrl-top-right';
 
 // Only these designs add a class; any other value (e.g. from plain JS) must
 // not index unrelated class names such as 'list'.
@@ -84,10 +101,10 @@ function resolveOptions(options: StyleSwitcherControlOptions) {
     showLabels: options.showLabels ?? true,
     showImages: options.showImages ?? true,
     animationDuration: options.animationDuration ?? 200,
-    maxHeight: options.maxHeight ?? 300,
     theme: options.theme ?? 'light',
     design: options.design ?? 'default',
     rtl: options.rtl ?? false,
+    toggle: options.toggle ?? false,
   };
   if (!resolved.showLabels && !resolved.showImages) {
     throw new Error('At least one of showLabels or showImages must be true.');
@@ -143,11 +160,6 @@ export class StyleSwitcherControl implements IControl {
 
     const trigger = document.createElement('div');
     trigger.tabIndex = 0;
-    trigger.setAttribute('role', 'combobox');
-    trigger.setAttribute('aria-label', ARIA_LABEL);
-    trigger.setAttribute('aria-haspopup', 'listbox');
-    trigger.setAttribute('aria-controls', list.id);
-    trigger.setAttribute('aria-expanded', 'false');
 
     container.addEventListener('pointerenter', this._onPointerHover);
     container.addEventListener('pointerleave', this._onPointerHover);
@@ -246,7 +258,8 @@ export class StyleSwitcherControl implements IControl {
       this._rebuildContent();
     }
 
-    this._list.style.maxHeight = `${this._options.maxHeight}px`;
+    this._syncTriggerRole();
+    this._applyMaxHeight();
     this._list.style.animationDuration = `${this._options.animationDuration}ms`;
     this._syncSelection();
   }
@@ -280,6 +293,31 @@ export class StyleSwitcherControl implements IControl {
       this._container.removeAttribute('dir');
     }
   };
+
+  // A combobox that opens the list, or in toggle mode a plain button.
+  private _syncTriggerRole(): void {
+    const trigger = this._trigger;
+    if (!trigger || !this._list) return;
+    if (this._options.toggle) {
+      this._setExpanded(false);
+      trigger.setAttribute('role', 'button');
+      for (const name of ['aria-haspopup', 'aria-controls', 'aria-expanded']) {
+        trigger.removeAttribute(name);
+      }
+    } else {
+      trigger.setAttribute('role', 'combobox');
+      trigger.setAttribute('aria-label', ARIA_LABEL);
+      trigger.setAttribute('aria-haspopup', 'listbox');
+      trigger.setAttribute('aria-controls', this._list.id);
+      trigger.setAttribute('aria-expanded', String(this._expanded));
+    }
+  }
+
+  /** In toggle mode, the style the next click switches to. */
+  private get _nextStyle(): StyleItem | undefined {
+    const { styles } = this._options;
+    return styles[(this._selectedIndex + 1) % styles.length];
+  }
 
   private _rebuildContent(): void {
     if (!this._container || !this._list || !this._trigger) return;
@@ -357,19 +395,25 @@ export class StyleSwitcherControl implements IControl {
     });
 
     const trigger = this._trigger;
-    const selected = styles[selectedIndex];
-    if (!trigger || !selected) return;
+    const { toggle } = this._options;
+    // Toggle mode previews the style a click switches to, so it is not
+    // marked selected.
+    const shown = toggle ? this._nextStyle : styles[selectedIndex];
+    if (!trigger || !shown) return;
 
     trigger.className = joinClasses(
       classNames.item,
-      classNames.itemSelected,
+      !toggle && classNames.itemSelected,
       hideLabel
     );
-    trigger.title = selected.description || selected.name;
-    if (trigger.dataset.styleId !== selected.id) {
-      trigger.dataset.styleId = selected.id;
+    trigger.title = toggle
+      ? `Switch to ${shown.name}`
+      : shown.description || shown.name;
+    if (toggle) trigger.setAttribute('aria-label', `Switch to ${shown.name}`);
+    if (trigger.dataset.styleId !== shown.id) {
+      trigger.dataset.styleId = shown.id;
       trigger.replaceChildren();
-      this._appendItemContent(trigger, selected, 'eager');
+      this._appendItemContent(trigger, shown, 'eager');
     }
     if (this._highlightedIndex >= 0) {
       trigger.setAttribute(
@@ -382,7 +426,7 @@ export class StyleSwitcherControl implements IControl {
   }
 
   private _setExpanded(expanded: boolean): void {
-    if (!this._options.styles.length) expanded = false;
+    if (!this._options.styles.length || this._options.toggle) expanded = false;
     if (this._expanded === expanded) return;
     this._expanded = expanded;
     this._highlightedIndex = -1;
@@ -411,6 +455,49 @@ export class StyleSwitcherControl implements IControl {
   private _setListVisible(list: HTMLElement, visible: boolean): void {
     list.hidden = !visible;
     list.style.display = visible ? '' : 'none';
+    if (visible) this._applyMaxHeight();
+  }
+
+  private get _fitsMap(): boolean {
+    const { design, maxHeight } = this._options;
+    return (
+      maxHeight === undefined && (design === 'circle' || design === 'tiles')
+    );
+  }
+
+  // Circle and tiles show every style when the map has room, rather than a
+  // 300px window with a scrollbar macOS hides. The list grows away from its
+  // corner while the trigger side stays put, so measuring once it is shown
+  // gives the room up to the far map edge.
+  private _applyMaxHeight(): void {
+    const list = this._list;
+    if (!list) return;
+    const { maxHeight } = this._options;
+    const map = this._fitsMap && this._container?.closest(MAP_SELECTOR);
+    if (!map || list.hidden) {
+      list.style.maxHeight = `${maxHeight ?? DEFAULT_MAX_HEIGHT}px`;
+      return;
+    }
+    const mapRect = map.getBoundingClientRect();
+    // Layout offsets ignore the fade-in transform, which shifts the list's
+    // bounding box while it animates. Without layout (tests), use the box.
+    const parent = list.offsetParent;
+    const top = parent
+      ? parent.getBoundingClientRect().top + list.offsetTop
+      : list.getBoundingClientRect().top;
+    const bottom = parent
+      ? top + list.offsetHeight
+      : list.getBoundingClientRect().bottom;
+    const room = this._container?.closest(TOP_CORNER_SELECTOR)
+      ? mapRect.bottom - top
+      : bottom - mapRect.top;
+    // max-height sizes the content box, so the padding comes off too.
+    const { paddingTop, paddingBottom } = getComputedStyle(list);
+    const padding =
+      (parseFloat(paddingTop) || 0) + (parseFloat(paddingBottom) || 0);
+    const fitted = Math.floor(room - FIT_MARGIN - padding);
+    // Too little room to measure (e.g. a hidden map) keeps the usual cap.
+    list.style.maxHeight = `${fitted > FIT_MARGIN ? fitted : DEFAULT_MAX_HEIGHT}px`;
   }
 
   private _highlight(index: number): void {
@@ -427,6 +514,11 @@ export class StyleSwitcherControl implements IControl {
     this._activeStyleId = style.id;
     this._syncSelection();
     this._options.onAfterStyleChange?.(from, style);
+  }
+
+  private _selectNext(): void {
+    const next = this._nextStyle;
+    if (next) this._select(next);
   }
 
   private get _selectedIndex(): number {
@@ -474,6 +566,10 @@ export class StyleSwitcherControl implements IControl {
     this._pressPointerType = '';
     const target = e.target as Node;
 
+    if (this._trigger?.contains(target) && this._options.toggle) {
+      this._selectNext();
+      return;
+    }
     if (this._trigger?.contains(target)) {
       // A hovering mouse has already opened the list, so never toggle it shut.
       this._setExpanded(viaMouse || !this._expanded);
@@ -488,6 +584,12 @@ export class StyleSwitcherControl implements IControl {
   };
 
   private _onKeyDown = (e: KeyboardEvent): void => {
+    if (this._options.toggle) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      this._selectNext();
+      return;
+    }
     const handled = this._expanded
       ? this._handleExpandedKey(e.key)
       : this._handleCollapsedKey(e.key);

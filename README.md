@@ -21,6 +21,8 @@ A TypeScript control for switching Mapbox GL / MapLibre GL map styles. Easily ad
 
 ![Demo GIF](./images/demo.gif)
 
+The GIF shows each design (`default`, `outlined`, `circle`, `circle` without labels, `tiles`), `toggle: true` with circle and tiles, and the control moved to another corner.
+
 ## Designs
 
 Pick one with the `design` option. The list always opens away from the map edge, whichever corner the control sits in.

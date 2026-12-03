@@ -3,5 +3,6 @@ export type {
   StyleItem,
   StyleSwitcherControlOptions,
   StyleSwitcherClassNames,
+  StyleSwitcherDesign,
   IControl,
 } from '../components/StyleSwitcherControl';

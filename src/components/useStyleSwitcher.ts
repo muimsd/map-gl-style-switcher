@@ -21,6 +21,7 @@ const RESET_OPTIONS: Partial<StyleSwitcherControlOptions> = {
   design: undefined,
   classNames: undefined,
   rtl: undefined,
+  toggle: undefined,
 };
 
 /**

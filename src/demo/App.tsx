@@ -1,5 +1,10 @@
-import { useEffect, useState } from 'react';
-import { StyleSwitcherControl, type StyleItem } from '../index.ts';
+import { useEffect, useRef, useState } from 'react';
+import {
+  StyleSwitcherControl,
+  getStylePresets,
+  type StyleItem,
+  type StyleSwitcherDesign,
+} from '../index.ts';
 import maplibregl from 'maplibre-gl';
 
 // Register RTL text plugin for proper Arabic script rendering
@@ -8,48 +13,55 @@ maplibregl.setRTLTextPlugin(
   false
 );
 
-const styles: StyleItem[] = [
-  {
-    id: 'voyager',
-    name: 'Voyager',
-    image: './voyager.png',
-    styleUrl: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
-    description: 'Voyager style from Carto',
-  },
-  {
-    id: 'positron',
-    name: 'Positron',
-    image: './positron.png',
-    styleUrl: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
-    description: 'Positron style from Carto',
-  },
-  {
-    id: 'dark-matter',
-    name: 'Dark Matter',
-    image: './dark.png',
-    styleUrl:
-      'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
-    description: 'Dark style from Carto',
-  },
-  {
-    id: 'arcgis-hybrid',
-    name: 'ArcGIS Hybrid',
-    image: './arcgis-hybrid.png',
-    styleUrl:
-      'https://raw.githubusercontent.com/go2garret/maps/main/src/assets/json/arcgis_hybrid.json',
-    description: 'Hybrid Satellite style from ESRI',
-  },
-  {
-    id: 'osm',
-    name: 'OSM',
-    image: './osm.png',
-    styleUrl:
-      'https://raw.githubusercontent.com/go2garret/maps/main/src/assets/json/openStreetMap.json',
-    description: 'OSM style',
-  },
+// Every bundled preset, with its thumbnail and any vendored style served from
+// this demo's public/ folder, so the demo works before a release is on the CDN.
+const localFile = (url: string) => url.split('/').pop() as string;
+const styles: StyleItem[] = getStylePresets().map(style => ({
+  ...style,
+  image: './' + localFile(style.image),
+  styleUrl: style.styleUrl.includes('/dist/styles/')
+    ? './styles/' + localFile(style.styleUrl)
+    : style.styleUrl,
+}));
+
+const DESIGNS: StyleSwitcherDesign[] = [
+  'default',
+  'outlined',
+  'circle',
+  'tiles',
 ];
+const POSITIONS = [
+  'bottom-left',
+  'bottom-right',
+  'top-left',
+  'top-right',
+] as const;
+type Position = (typeof POSITIONS)[number];
+
+const LABELS = ['on', 'off'] as const;
+const MODES = ['list', 'toggle'] as const;
+
+// ?design=tiles&position=top-right&labels=off&mode=toggle preselects the
+// pickers.
+const params = new URLSearchParams(window.location.search);
+const pick = <T extends string>(
+  value: string | null,
+  allowed: readonly T[],
+  fallback: T
+) => (allowed.includes(value as T) ? (value as T) : fallback);
+const initialDesign = pick(params.get('design'), DESIGNS, 'outlined');
+const initialPosition = pick(params.get('position'), POSITIONS, 'bottom-left');
+const initialLabels = pick(params.get('labels'), LABELS, 'on');
+const initialMode = pick(params.get('mode'), MODES, 'list');
 
 export const App = () => {
+  const [design, setDesign] = useState<StyleSwitcherDesign>(initialDesign);
+  const [position, setPosition] = useState<Position>(initialPosition);
+  const [labels, setLabels] = useState(initialLabels);
+  const [mode, setMode] = useState(initialMode);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const switcherRef = useRef<StyleSwitcherControl | null>(null);
+  const appliedPosition = useRef<Position>(initialPosition);
   // Theme detection hook
   const [isDarkMode, setIsDarkMode] = useState(() => {
     return !!window.matchMedia?.('(prefers-color-scheme: dark)').matches;
@@ -93,9 +105,10 @@ export const App = () => {
     const styleSwitcher = new StyleSwitcherControl({
       styles: styles,
       theme: 'auto',
-      design: 'outlined',
-      showLabels: true,
+      design: initialDesign,
+      showLabels: initialLabels === 'on',
       showImages: true,
+      toggle: initialMode === 'toggle',
       activeStyleId: defaultStyle.id,
       onBeforeStyleChange: (from, to) => {
         console.log('Changing style from', from.name, 'to', to.name);
@@ -105,12 +118,51 @@ export const App = () => {
         console.log('Style changed to', to.name);
       },
     });
-    map.addControl(styleSwitcher, 'bottom-left');
+    map.addControl(styleSwitcher, appliedPosition.current);
+    mapRef.current = map;
+    switcherRef.current = styleSwitcher;
 
     return () => {
       map.remove();
+      mapRef.current = switcherRef.current = null;
     };
   }, []); // Empty dependency array
+
+  useEffect(() => {
+    switcherRef.current?.updateOptions({
+      design,
+      showLabels: labels === 'on',
+      toggle: mode === 'toggle',
+    });
+  }, [design, labels, mode]);
+
+  // A control's corner is fixed when it is added, so moving it re-adds it.
+  // appliedPosition skips the first run, where the control is already there.
+  useEffect(() => {
+    const map = mapRef.current;
+    const switcher = switcherRef.current;
+    if (!map || !switcher || appliedPosition.current === position) return;
+    appliedPosition.current = position;
+    map.removeControl(switcher);
+    map.addControl(switcher, position);
+  }, [position]);
+
+  const pickerStyle = {
+    display: 'flex',
+    gap: '6px',
+    alignItems: 'center',
+    color: isDarkMode ? '#ddd' : '#444',
+    fontSize: '14px',
+  };
+  const buttonStyle = (active: boolean) => ({
+    padding: '4px 10px',
+    font: 'inherit',
+    cursor: 'pointer',
+    borderRadius: '6px',
+    border: `1px solid ${active ? '#0066cc' : isDarkMode ? '#555' : '#ccc'}`,
+    background: active ? '#0066cc' : isDarkMode ? '#2a2a2a' : '#fff',
+    color: active ? '#fff' : isDarkMode ? '#ddd' : '#333',
+  });
 
   return (
     <div
@@ -137,6 +189,65 @@ export const App = () => {
       >
         Map Style Switcher Demo
       </h1>
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'center',
+          gap: '12px 32px',
+          marginBottom: '16px',
+        }}
+      >
+        <div style={pickerStyle} role="group" aria-label="Design">
+          Design:
+          {DESIGNS.map(d => (
+            <button
+              key={d}
+              type="button"
+              aria-pressed={design === d}
+              style={buttonStyle(design === d)}
+              onClick={() => setDesign(d)}
+            >
+              {d}
+            </button>
+          ))}
+        </div>
+        {(
+          [
+            ['Labels', LABELS, labels, setLabels],
+            ['Mode', MODES, mode, setMode],
+          ] as const
+        ).map(([label, values, value, set]) => (
+          <div key={label} style={pickerStyle} role="group" aria-label={label}>
+            {label}:
+            {values.map(v => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={value === v}
+                style={buttonStyle(value === v)}
+                onClick={() => (set as (v: string) => void)(v)}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+        ))}
+        <div style={pickerStyle} role="group" aria-label="Position">
+          Position:
+          {POSITIONS.map(p => (
+            <button
+              key={p}
+              type="button"
+              aria-pressed={position === p}
+              style={buttonStyle(position === p)}
+              onClick={() => setPosition(p)}
+            >
+              {p}
+            </button>
+          ))}
+        </div>
+      </div>
       <div
         id="map"
         style={{

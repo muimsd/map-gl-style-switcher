@@ -21,13 +21,30 @@ export interface StyleSwitcherControlOptions {
   showLabels?: boolean;
   showImages?: boolean;
   animationDuration?: number;
+  /**
+   * Height cap for the open list, in px. Defaults to 300 for the `default`
+   * and `outlined` designs. `circle` and `tiles` fit the space left in the
+   * map instead, unless this is set.
+   */
   maxHeight?: number;
   theme?: 'light' | 'dark' | 'auto';
-  design?: 'default' | 'outlined';
+  /**
+   * Visual design: `default` (solid list), `outlined` (translucent list),
+   * `circle` (round thumbnails) or `tiles` (square cards in a row).
+   */
+  design?: StyleSwitcherDesign;
   classNames?: Partial<StyleSwitcherClassNames>;
+  /**
+   * Switch styles with a single button instead of a list: it shows the next
+   * style, and a click or Enter/Space changes to it, cycling through
+   * `styles`. The list never opens. Works with every design.
+   */
+  toggle?: boolean;
   /** Enable RTL (Right-to-Left) layout */
   rtl?: boolean;
 }
+
+export type StyleSwitcherDesign = 'default' | 'outlined' | 'circle' | 'tiles';
 
 export interface StyleSwitcherClassNames {
   container: string;
@@ -40,6 +57,10 @@ export interface StyleSwitcherClassNames {
   dark: string;
   light: string;
   outlined: string;
+  /** Applied to the container when design is 'circle' */
+  circle: string;
+  /** Applied to the container when design is 'tiles' */
+  tiles: string;
 }
 
 const DEFAULT_CLASS_NAMES: StyleSwitcherClassNames = {
@@ -53,9 +74,30 @@ const DEFAULT_CLASS_NAMES: StyleSwitcherClassNames = {
   dark: 'style-switcher-dark',
   light: 'style-switcher-light',
   outlined: 'style-switcher-outlined',
+  circle: 'style-switcher-circle',
+  tiles: 'style-switcher-tiles',
 };
 
 const ARIA_LABEL = 'Style switcher';
+const DEFAULT_MAX_HEIGHT = 300;
+/** Space kept between a fitted list and the map edge, in px. */
+const FIT_MARGIN = 10;
+/** Smallest fitted list height, about one circle or tile, in px. */
+const FIT_MIN = 60;
+const MAP_SELECTOR = '.maplibregl-map, .mapboxgl-map';
+const CORNER_SELECTOR = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
+  .flatMap(c => [`.maplibregl-ctrl-${c}`, `.mapboxgl-ctrl-${c}`])
+  .join(', ');
+const CORNER_PATTERN =
+  /\b(maplibregl|mapboxgl)-ctrl-(top|bottom)-(left|right)\b/;
+
+// Only these designs add a class; any other value (e.g. from plain JS) must
+// not index unrelated class names such as 'list'.
+const DESIGN_CLASS_KEYS = ['outlined', 'circle', 'tiles'] as const;
+const isDesignClassKey = (
+  design: string
+): design is (typeof DESIGN_CLASS_KEYS)[number] =>
+  (DESIGN_CLASS_KEYS as readonly string[]).includes(design);
 
 /** Passing `undefined` for an option restores its default. */
 function resolveOptions(options: StyleSwitcherControlOptions) {
@@ -64,10 +106,10 @@ function resolveOptions(options: StyleSwitcherControlOptions) {
     showLabels: options.showLabels ?? true,
     showImages: options.showImages ?? true,
     animationDuration: options.animationDuration ?? 200,
-    maxHeight: options.maxHeight ?? 300,
     theme: options.theme ?? 'light',
     design: options.design ?? 'default',
     rtl: options.rtl ?? false,
+    toggle: options.toggle ?? false,
   };
   if (!resolved.showLabels && !resolved.showImages) {
     throw new Error('At least one of showLabels or showImages must be true.');
@@ -105,6 +147,8 @@ export class StyleSwitcherControl implements IControl {
   private _trigger: HTMLElement | null = null;
   private _items: HTMLElement[] = [];
   private _darkModeQuery: MediaQueryList | null = null;
+  /** Re-fits an open circle or tiles list when the map is resized. */
+  private _resizeObserver: ResizeObserver | null = null;
 
   constructor(options: StyleSwitcherControlOptions) {
     this._options = resolveOptions(options);
@@ -123,11 +167,6 @@ export class StyleSwitcherControl implements IControl {
 
     const trigger = document.createElement('div');
     trigger.tabIndex = 0;
-    trigger.setAttribute('role', 'combobox');
-    trigger.setAttribute('aria-label', ARIA_LABEL);
-    trigger.setAttribute('aria-haspopup', 'listbox');
-    trigger.setAttribute('aria-controls', list.id);
-    trigger.setAttribute('aria-expanded', 'false');
 
     container.addEventListener('pointerenter', this._onPointerHover);
     container.addEventListener('pointerleave', this._onPointerHover);
@@ -151,6 +190,7 @@ export class StyleSwitcherControl implements IControl {
       true
     );
     this._subscribeToDarkMode(false);
+    this._observeMapResize(false);
     this._container?.remove();
     this._container = this._list = this._trigger = null;
     this._items = [];
@@ -226,7 +266,10 @@ export class StyleSwitcherControl implements IControl {
       this._rebuildContent();
     }
 
-    this._list.style.maxHeight = `${this._options.maxHeight}px`;
+    this._syncTriggerRole();
+    this._applyMaxHeight();
+    // design or maxHeight may have changed whether an open list fits.
+    if (this._expanded) this._observeMapResize(true);
     this._list.style.animationDuration = `${this._options.animationDuration}ms`;
     this._syncSelection();
   }
@@ -252,7 +295,7 @@ export class StyleSwitcherControl implements IControl {
     this._container.className = joinClasses(
       classNames.container,
       isDark ? classNames.dark : classNames.light,
-      design === 'outlined' && classNames.outlined
+      isDesignClassKey(design) && classNames[design]
     );
     if (rtl) {
       this._container.setAttribute('dir', 'rtl');
@@ -260,6 +303,32 @@ export class StyleSwitcherControl implements IControl {
       this._container.removeAttribute('dir');
     }
   };
+
+  // A combobox that opens the list, or in toggle mode a plain button.
+  private _syncTriggerRole(): void {
+    const trigger = this._trigger;
+    if (!trigger || !this._list) return;
+    if (this._options.toggle) {
+      this._setExpanded(false);
+      trigger.setAttribute('role', 'button');
+      for (const name of ['aria-haspopup', 'aria-controls', 'aria-expanded']) {
+        trigger.removeAttribute(name);
+      }
+    } else {
+      trigger.setAttribute('role', 'combobox');
+      trigger.removeAttribute('aria-disabled');
+      trigger.setAttribute('aria-label', ARIA_LABEL);
+      trigger.setAttribute('aria-haspopup', 'listbox');
+      trigger.setAttribute('aria-controls', this._list.id);
+      trigger.setAttribute('aria-expanded', String(this._expanded));
+    }
+  }
+
+  /** In toggle mode, the style the next click switches to. */
+  private get _nextStyle(): StyleItem | undefined {
+    const { styles } = this._options;
+    return styles[(this._selectedIndex + 1) % styles.length];
+  }
 
   private _rebuildContent(): void {
     if (!this._container || !this._list || !this._trigger) return;
@@ -337,19 +406,33 @@ export class StyleSwitcherControl implements IControl {
     });
 
     const trigger = this._trigger;
-    const selected = styles[selectedIndex];
-    if (!trigger || !selected) return;
+    const { toggle } = this._options;
+    // Toggle mode previews the style a click switches to, so it is not
+    // marked selected. With one style there is nothing to switch to.
+    const canSwitch = toggle && styles.length > 1;
+    const shown = canSwitch ? this._nextStyle : styles[selectedIndex];
+    if (!trigger || !shown) return;
 
     trigger.className = joinClasses(
       classNames.item,
-      classNames.itemSelected,
+      !toggle && classNames.itemSelected,
       hideLabel
     );
-    trigger.title = selected.description || selected.name;
-    if (trigger.dataset.styleId !== selected.id) {
-      trigger.dataset.styleId = selected.id;
+    trigger.title = canSwitch
+      ? `Switch to ${shown.name}`
+      : shown.description || shown.name;
+    if (toggle) {
+      trigger.setAttribute(
+        'aria-label',
+        canSwitch ? `Switch to ${shown.name}` : ARIA_LABEL
+      );
+      if (canSwitch) trigger.removeAttribute('aria-disabled');
+      else trigger.setAttribute('aria-disabled', 'true');
+    }
+    if (trigger.dataset.styleId !== shown.id) {
+      trigger.dataset.styleId = shown.id;
       trigger.replaceChildren();
-      this._appendItemContent(trigger, selected, 'eager');
+      this._appendItemContent(trigger, shown, 'eager');
     }
     if (this._highlightedIndex >= 0) {
       trigger.setAttribute(
@@ -362,7 +445,7 @@ export class StyleSwitcherControl implements IControl {
   }
 
   private _setExpanded(expanded: boolean): void {
-    if (!this._options.styles.length) expanded = false;
+    if (!this._options.styles.length || this._options.toggle) expanded = false;
     if (this._expanded === expanded) return;
     this._expanded = expanded;
     this._highlightedIndex = -1;
@@ -383,6 +466,7 @@ export class StyleSwitcherControl implements IControl {
         true
       );
     }
+    this._observeMapResize(expanded);
     this._syncSelection();
   }
 
@@ -391,6 +475,99 @@ export class StyleSwitcherControl implements IControl {
   private _setListVisible(list: HTMLElement, visible: boolean): void {
     list.hidden = !visible;
     list.style.display = visible ? '' : 'none';
+    if (visible) this._applyMaxHeight();
+  }
+
+  // An open touch list can outlive a phone rotation, and the opposite
+  // corner can grow (e.g. expanding a compact attribution), so it re-fits.
+  private _observeMapResize(observe: boolean): void {
+    this._resizeObserver?.disconnect();
+    this._resizeObserver = null;
+    const layout = observe && this._fitsMap && this._cornerLayout();
+    if (!layout || typeof ResizeObserver === 'undefined') return;
+    this._resizeObserver = new ResizeObserver(() => this._applyMaxHeight());
+    this._resizeObserver.observe(layout.map);
+    if (layout.opposite) this._resizeObserver.observe(layout.opposite);
+  }
+
+  /**
+   * The map, the control's corner and the corner the list grows towards.
+   * Corners are matched by ancestry and the opposite one among the corner's
+   * siblings, so wrappers and nested maps (e.g. a minimap) do not confuse it.
+   */
+  private _cornerLayout(): {
+    map: Element;
+    fromTop: boolean;
+    opposite: Element | null;
+  } | null {
+    const map = this._container?.closest(MAP_SELECTOR);
+    if (!map) return null;
+    const corner = this._container?.closest(CORNER_SELECTOR);
+    const match = corner?.className.match(CORNER_PATTERN);
+    if (!corner || !match || !map.contains(corner)) {
+      return { map, fromTop: false, opposite: null };
+    }
+    const fromTop = match[2] === 'top';
+    const oppositeClass = `${match[1]}-ctrl-${fromTop ? 'bottom' : 'top'}-${match[3]}`;
+    const opposite =
+      Array.from(corner.parentElement?.children ?? []).find(el =>
+        el.classList.contains(oppositeClass)
+      ) ?? null;
+    return { map, fromTop, opposite };
+  }
+
+  private get _fitsMap(): boolean {
+    const { design, maxHeight } = this._options;
+    return (
+      maxHeight === undefined && (design === 'circle' || design === 'tiles')
+    );
+  }
+
+  // Circle and tiles show every style when the map has room, rather than a
+  // 300px window with a scrollbar macOS hides. The list grows away from its
+  // corner while the trigger side stays put, so measuring once it is shown
+  // gives the room up to the far map edge.
+  private _applyMaxHeight(): void {
+    const list = this._list;
+    if (!list) return;
+    const { maxHeight } = this._options;
+    const layout = this._fitsMap ? this._cornerLayout() : null;
+    if (!layout || list.hidden) {
+      list.style.maxHeight = `${maxHeight ?? DEFAULT_MAX_HEIGHT}px`;
+      return;
+    }
+    const { map, fromTop, opposite } = layout;
+    const mapRect = map.getBoundingClientRect();
+    // Layout offsets ignore the fade-in transform, which shifts the list's
+    // bounding box while it animates. Without layout (tests), use the box.
+    const parent = list.offsetParent;
+    const box = list.getBoundingClientRect();
+    // Nothing to measure (a hidden map or control): keep the usual cap.
+    if (!mapRect.height || (!parent && !box.width && !box.height)) {
+      list.style.maxHeight = `${DEFAULT_MAX_HEIGHT}px`;
+      return;
+    }
+    const top = parent
+      ? parent.getBoundingClientRect().top + list.offsetTop
+      : box.top;
+    const bottom = parent ? top + list.offsetHeight : box.bottom;
+    // max-height sizes the content box, so the padding comes off too.
+    const { paddingTop, paddingBottom } = getComputedStyle(list);
+    const padding =
+      (parseFloat(paddingTop) || 0) + (parseFloat(paddingBottom) || 0);
+    const fit = (edge: number) =>
+      Math.floor((fromTop ? edge - top : bottom - edge) - FIT_MARGIN - padding);
+    const toMapEdge = fit(fromTop ? mapRect.bottom : mapRect.top);
+    // The list stops short of the controls in the opposite corner
+    // (attribution, scale, logo), unless that leaves almost no room.
+    const oppositeRect = opposite?.childElementCount
+      ? opposite.getBoundingClientRect()
+      : null;
+    const toControls = oppositeRect
+      ? fit(fromTop ? oppositeRect.top : oppositeRect.bottom)
+      : toMapEdge;
+    const fitted = toControls >= FIT_MIN ? toControls : toMapEdge;
+    list.style.maxHeight = `${Math.max(fitted, FIT_MIN)}px`;
   }
 
   private _highlight(index: number): void {
@@ -407,6 +584,11 @@ export class StyleSwitcherControl implements IControl {
     this._activeStyleId = style.id;
     this._syncSelection();
     this._options.onAfterStyleChange?.(from, style);
+  }
+
+  private _selectNext(): void {
+    const next = this._nextStyle;
+    if (next) this._select(next);
   }
 
   private get _selectedIndex(): number {
@@ -454,6 +636,10 @@ export class StyleSwitcherControl implements IControl {
     this._pressPointerType = '';
     const target = e.target as Node;
 
+    if (this._trigger?.contains(target) && this._options.toggle) {
+      this._selectNext();
+      return;
+    }
     if (this._trigger?.contains(target)) {
       // A hovering mouse has already opened the list, so never toggle it shut.
       this._setExpanded(viaMouse || !this._expanded);
@@ -468,6 +654,13 @@ export class StyleSwitcherControl implements IControl {
   };
 
   private _onKeyDown = (e: KeyboardEvent): void => {
+    if (this._options.toggle) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      // A held key would reload the map style at the key-repeat rate.
+      if (!e.repeat) this._selectNext();
+      return;
+    }
     const handled = this._expanded
       ? this._handleExpandedKey(e.key)
       : this._handleCollapsedKey(e.key);
@@ -488,6 +681,13 @@ export class StyleSwitcherControl implements IControl {
         return true;
       case 'ArrowUp':
         this._highlight(this._keyboardIndex - 1);
+        return true;
+      // Tiles are laid out as a row, so left and right move too. The row
+      // is never mirrored for rtl (see the CSS), so neither are the keys.
+      case 'ArrowRight':
+      case 'ArrowLeft':
+        if (this._options.design !== 'tiles') return false;
+        this._highlight(this._keyboardIndex + (key === 'ArrowRight' ? 1 : -1));
         return true;
       case 'Home':
         this._highlight(0);
